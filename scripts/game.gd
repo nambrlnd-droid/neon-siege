@@ -54,7 +54,7 @@ func _tick(delta: float) -> void:
 		if tower.cooldown <= 0.0:
 			var target = _target_for(tower)
 			if target != null:
-				shots.append({"target": target, "damage": tower.damage, "color": tower.color, "ttl": 0.18})
+				shots.append({"from": tower.pos, "target": target, "damage": tower.damage, "color": tower.color, "ttl": 0.18})
 				tower.cooldown = tower.rate
 	for shot in shots:
 		shot.ttl -= delta
@@ -243,7 +243,7 @@ func _draw_battle() -> void:
 		draw_rect(Rect2(p.x - 18, p.y - 25, 36.0 * enemy.hp / enemy.max_hp, 4), Color("#00ffa3"))
 	for shot in shots:
 		if shot.target.hp > 0.0:
-			draw_line(shot.target and Vector2(270, 150), _path_pos(shot.target.progress), shot.color, 3.0)
+			draw_line(shot.from, _path_pos(shot.target.progress), shot.color, 3.0)
 	_core(Vector2(410, 760))
 	draw_rect(Rect2(0, 790, 540, 170), Color("#081426"))
 	_card(Rect2(20, 810, 155, 78), "PULSE", 100, COLORS.PULSE)
@@ -277,5 +277,5 @@ func _button(r: Rect2, label: String, color: Color) -> void:
 	draw_rect(r, color, false, 2.0)
 	_text(label, r.position.y + r.size.y * 0.62, 22, Color("#e7f7ff"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 
-func _text(value: String, y: float, size: int, color: Color, align: HorizontalAlignment, width: float) -> void:
+func _text(value: String, y: float, size: int, color: Color, align, width: float) -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(0, y), value, align, width, size, color)
