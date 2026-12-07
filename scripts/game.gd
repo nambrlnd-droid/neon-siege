@@ -11,6 +11,7 @@ var paused := false
 var credits := 260
 var core_hp := 100.0
 var wave := 0
+var wave_running := false
 var selected := "PULSE"
 var towers: Array[Dictionary] = []
 var enemies: Array[Dictionary] = []
@@ -70,7 +71,8 @@ func _tick(delta: float) -> void:
 	if core_hp <= 0.0:
 		state = "game_over"
 		paused = false
-	elif spawn_left == 0 and enemies.is_empty() and wave > 0:
+	elif wave_running and spawn_left == 0 and enemies.is_empty():
+		wave_running = false
 		if wave >= 10:
 			state = "victory"
 		else:
@@ -124,6 +126,7 @@ func _start() -> void:
 	enemies.clear()
 	shots.clear()
 	spawn_left = 0
+	wave_running = false
 	_build(SLOTS[0], "PULSE", true)
 	_build(SLOTS[3], "PULSE", true)
 	banner = "BUILD YOUR DEFENSES"
@@ -149,6 +152,7 @@ func _start_wave() -> void:
 	if spawn_left > 0 or not enemies.is_empty() or wave >= 10:
 		return
 	wave += 1
+	wave_running = true
 	spawn_left = 1 if wave == 10 else 5 + wave * 2
 	spawn_timer = 0.2
 	banner = "BOSS INBOUND" if wave == 10 else "INCOMING WAVE %02d" % wave
