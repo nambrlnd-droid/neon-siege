@@ -1,7 +1,15 @@
 extends Control
 
 const DESIGN := Vector2(540, 960)
-const PATH := [Vector2(270, 142), Vector2(270, 258), Vector2(128, 360), Vector2(128, 510), Vector2(410, 615), Vector2(410, 755)]
+const MAP_PATHS := [
+	[Vector2(270, 142), Vector2(270, 258), Vector2(128, 360), Vector2(128, 510), Vector2(410, 615), Vector2(410, 755)],
+	[Vector2(270, 142), Vector2(270, 250), Vector2(405, 350), Vector2(405, 500), Vector2(140, 610), Vector2(140, 755)],
+	[Vector2(270, 142), Vector2(130, 260), Vector2(130, 430), Vector2(410, 520), Vector2(410, 650), Vector2(410, 755)],
+	[Vector2(270, 142), Vector2(420, 260), Vector2(420, 420), Vector2(120, 540), Vector2(120, 680), Vector2(410, 755)],
+	[Vector2(270, 142), Vector2(270, 300), Vector2(120, 400), Vector2(120, 580), Vector2(410, 650), Vector2(410, 755)]
+]
+const MAP_NAMES := ["NEXUS CITY", "IRON DISTRICT", "VOID WASTELAND", "FROST SECTOR", "ORBITAL CORE"]
+const MAP_ACCENTS := [Color("#32e6ff"), Color("#ff9b55"), Color("#c18aff"), Color("#7be8ff"), Color("#8bffbf")]
 const SLOTS := [Vector2(100, 245), Vector2(430, 260), Vector2(65, 430), Vector2(205, 555), Vector2(475, 545), Vector2(300, 690), Vector2(105, 700), Vector2(485, 690)]
 const TOWER_ORDER := ["PULSE", "CRYO", "PLASMA", "RAIL", "TESLA", "ARTILLERY", "SINGULARITY", "DRONE"]
 const CATALOG = preload("res://scripts/data/catalog.gd")
@@ -523,7 +531,7 @@ func _draw_menu() -> void:
 
 func _draw_battle() -> void:
 	draw_rect(Rect2(0, 0, 540, 112), Color("#081629"))
-	_text("SECTOR 01  //  %s" % mode.replace("_", " "), 30, 13, Color("#819bb5"), HORIZONTAL_ALIGNMENT_LEFT, 300)
+	_text("%s  //  %s" % [MAP_NAMES[_map_index()], mode.replace("_", " ")], 30, 13, MAP_ACCENTS[_map_index()], HORIZONTAL_ALIGNMENT_LEFT, 360)
 	_text("WAVE %02d" % wave, 66, 24, CYAN, HORIZONTAL_ALIGNMENT_LEFT, 190)
 	_text("%d CREDITS" % credits, 42, 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_text("CORE %d%%" % int(core_hp), 83, 15, Color("#8bffbf"), HORIZONTAL_ALIGNMENT_CENTER, 540)
@@ -596,31 +604,124 @@ func _draw_tower(tower: Dictionary, active: bool) -> void:
 func _draw_enemy(enemy: Dictionary) -> void:
 	var p := _path_pos(enemy.progress)
 	var color: Color = enemy.color
-	var pulse := 1.0 + sin(enemy.anim * 5.0) * 0.08
+	var pulse := 1.0 + sin(enemy.anim * 5.0) * 0.07
 	var radius: float = enemy.radius * pulse
 	if enemy.flying:
-		p.y -= 18.0 + sin(enemy.anim * 3.0) * 5.0
+		p.y -= 19.0 + sin(enemy.anim * 3.0) * 6.0
 	if enemy.stealth:
-		color.a = 0.48 + absf(sin(clock * 2.0)) * 0.28
-	draw_circle(p, radius * 1.8, Color(color, 0.10))
+		color.a = 0.42 + absf(sin(clock * 2.0)) * 0.32
+	draw_circle(p + Vector2(0, 4), radius * 1.35, Color(0.0, 0.0, 0.0, 0.28))
+	draw_circle(p, radius * 1.9, Color(color, 0.08))
+	var bob := sin(enemy.anim * 7.0) * 2.0
+	match enemy.kind:
+		"RUNNER":
+			_draw_shape(p + Vector2(0, bob), PackedVector2Array([Vector2(-radius, radius * 0.65), Vector2(-radius * 0.35, -radius), Vector2(radius, -radius * 0.35), Vector2(radius * 0.45, radius), Vector2(-radius * 0.1, radius * 0.55)]), color, enemy.anim * 0.25)
+			draw_line(p + Vector2(-radius * 0.3, radius * 0.45), p + Vector2(-radius * 0.8, radius * 1.15), color, 3.0)
+			draw_line(p + Vector2(radius * 0.25, radius * 0.35), p + Vector2(radius * 0.75, radius * 1.0), color, 3.0)
+		"CRAWLER":
+			draw_ellipse(p, Vector2(radius * 1.2, radius * 0.78), color)
+			for i in range(4):
+				var leg_x := -radius * 0.75 + float(i) * radius * 0.5
+				draw_line(p + Vector2(leg_x, radius * 0.2), p + Vector2(leg_x - 5.0, radius * 1.0 + sin(enemy.anim * 9.0 + float(i)) * 2.0), color, 2.5)
+			draw_circle(p + Vector2(radius * 0.35, -radius * 0.12), 3.0, WHITE)
+		"BRUTE":
+			_draw_shape(p, PackedVector2Array([Vector2(-radius, -radius * 0.55), Vector2(-radius * 0.55, -radius), Vector2(radius * 0.55, -radius), Vector2(radius, -radius * 0.25), Vector2(radius * 0.72, radius), Vector2(-radius * 0.72, radius)]), color)
+			draw_line(p + Vector2(-radius * 0.6, -radius * 0.15), p + Vector2(radius * 0.6, -radius * 0.15), Color("#ffe0ff"), 3.0)
+			draw_rect(Rect2(p.x - radius * 0.42, p.y - radius * 0.4, radius * 0.84, radius * 0.28), Color("#572b72"))
+		"PHANTOM":
+			_draw_shape(p, PackedVector2Array([Vector2(0, -radius * 1.25), Vector2(radius, 0), Vector2(0, radius * 1.1), Vector2(-radius, 0)]), color, clock * 0.18)
+			draw_arc(p, radius * 1.45, clock, clock + 4.4, 32, Color(color, 0.75), 2.0)
+			draw_circle(p + Vector2(0, -radius * 0.1), 3.0, WHITE)
+		"WRAITH":
+			_draw_shape(p + Vector2(-radius * 0.7, 0), PackedVector2Array([Vector2(0, 0), Vector2(-radius * 1.2, -radius * 0.9), Vector2(-radius * 0.8, radius * 0.25)]), color, sin(enemy.anim * 6.0) * 0.15)
+			_draw_shape(p + Vector2(radius * 0.7, 0), PackedVector2Array([Vector2(0, 0), Vector2(radius * 1.2, -radius * 0.9), Vector2(radius * 0.8, radius * 0.25)]), color, -sin(enemy.anim * 6.0) * 0.15)
+			draw_circle(p, radius * 0.72, color)
+			draw_circle(p + Vector2(2, -2), 3.0, WHITE)
+		"LEECH":
+			draw_ellipse(p, Vector2(radius * 0.8, radius * 1.25), color)
+			for i in range(3):
+				draw_arc(p + Vector2(0, -radius * 0.35 + float(i) * radius * 0.35), radius * 0.68, 0.15, 2.9, 20, Color("#334b2b"), 2.0)
+			draw_circle(p, 4.0, Color("#e7ffb6"))
+		"SPLITTER":
+			_draw_shape(p, PackedVector2Array([Vector2(0, -radius), Vector2(radius * 0.8, -radius * 0.35), Vector2(radius, radius * 0.55), Vector2(0, radius), Vector2(-radius, radius * 0.55), Vector2(-radius * 0.8, -radius * 0.35)]), color, enemy.anim * 0.12)
+			draw_line(p + Vector2(0, -radius * 0.7), p + Vector2(0, radius * 0.7), Color("#ffe0a5"), 2.0)
+		"SHIELDBEARER":
+			draw_circle(p, radius * 0.8, color)
+			_draw_shape(p + Vector2(radius * 0.72, 0), PackedVector2Array([Vector2(0, -radius), Vector2(radius * 0.55, -radius * 0.6), Vector2(radius * 0.48, radius * 0.6), Vector2(0, radius), Vector2(-radius * 0.25, 0)]), Color("#83caff"))
+			draw_circle(p + Vector2(-radius * 0.2, -radius * 0.2), 3.0, WHITE)
+		_:
+			_draw_boss_silhouette(enemy, p, radius, color)
 	if enemy.boss:
-		for i in range(8):
-			var a := clock * 0.45 + float(i) * TAU / 8.0
-			draw_line(p + Vector2.RIGHT.rotated(a) * radius, p + Vector2.RIGHT.rotated(a) * radius * 1.65, color, 4.0)
-		draw_arc(p, radius * 1.45, clock, clock + 5.0, 48, color, 2.5)
-	draw_circle(p, radius, color)
-	draw_circle(p + Vector2(-radius * 0.25, -radius * 0.2), radius * 0.28, Color("#f6fbff"))
-	draw_circle(p + Vector2(radius * 0.28, -radius * 0.2), radius * 0.22, Color("#07101d"))
+		_draw_boss_silhouette(enemy, p, radius, color)
 	if enemy.shield:
-		draw_arc(p, radius * 1.55, clock * 0.5, clock * 0.5 + 4.8, 32, Color("#75baff"), 2.0)
+		draw_arc(p, radius * 1.65, clock * 0.5, clock * 0.5 + 4.8, 32, Color("#75baff"), 2.0)
 	if enemy.slow > 0.0:
-		draw_arc(p, radius * 1.75, 0, TAU, 32, Color("#9beaff"), 2.0)
-	var bar_width := 56.0 if enemy.boss else radius * 2.8
-	var bar_y := p.y - radius - 13.0
+		draw_arc(p, radius * 1.85, 0, TAU, 32, Color("#9beaff"), 2.0)
+	var bar_width := 64.0 if enemy.boss else radius * 2.8
+	var bar_y := p.y - radius - 14.0
 	draw_rect(Rect2(p.x - bar_width / 2.0, bar_y, bar_width, 5), Color("#401e35"))
 	draw_rect(Rect2(p.x - bar_width / 2.0, bar_y, bar_width * clampf(enemy.hp / enemy.max_hp, 0.0, 1.0), 5), Color("#ff6589") if enemy.boss else Color("#8bffbf"))
 	if enemy.boss:
 		_text(enemy.kind.replace("_", " "), int(bar_y - 8), 11, Color("#ff9cb4"), HORIZONTAL_ALIGNMENT_CENTER, p.x + 80)
+
+func _draw_shape(center: Vector2, points: PackedVector2Array, color: Color, rotation: float = 0.0) -> void:
+	var transformed := PackedVector2Array()
+	for point in points:
+		transformed.append(center + point.rotated(rotation))
+	draw_colored_polygon(transformed, color)
+	if transformed.size() > 2:
+		var outline := transformed.duplicate()
+		outline.append(transformed[0])
+		draw_polyline(outline, color.lightened(0.38), 1.4, true)
+
+func draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in range(16):
+		var angle := float(i) * TAU / 16.0
+		points.append(center + Vector2(cos(angle) * radii.x, sin(angle) * radii.y))
+	draw_colored_polygon(points, color)
+	draw_polyline(points + PackedVector2Array([points[0]]), color.lightened(0.35), 1.2, true)
+
+func _draw_boss_silhouette(enemy: Dictionary, p: Vector2, radius: float, color: Color) -> void:
+	var phase_glow := 1.0 + sin(clock * 4.0) * 0.08
+	match enemy.kind:
+		"HARVESTER":
+			draw_circle(p, radius * 0.72, color)
+			for i in range(4):
+				var a := clock * 0.4 + float(i) * TAU / 4.0
+				var limb := Vector2.RIGHT.rotated(a)
+				draw_line(p + limb * radius * 0.45, p + limb * radius * 1.65, color, 7.0, true)
+				draw_circle(p + limb * radius * 1.7, 5.0, Color("#ffb5c5"))
+			draw_arc(p, radius * 1.35, clock, clock + 5.1, 48, Color("#ffc0d0"), 2.0)
+		"IRON_DEVOURER":
+			_draw_shape(p, PackedVector2Array([Vector2(-radius, -radius * 0.5), Vector2(-radius * 0.7, -radius), Vector2(radius * 0.7, -radius), Vector2(radius, -radius * 0.5), Vector2(radius * 0.85, radius), Vector2(-radius * 0.85, radius)]), color)
+			draw_rect(Rect2(p.x - radius * 0.48, p.y - radius * 0.22, radius * 0.96, radius * 0.55), Color("#3b2020"))
+			draw_circle(p, radius * 0.26 * phase_glow, Color("#ffcf70"))
+			for side in [-1.0, 1.0]:
+				draw_line(p + Vector2(side * radius * 0.65, 0), p + Vector2(side * radius * 1.35, radius * 0.7), Color("#ffb16f"), 8.0, true)
+		"NULL_EMPRESS":
+			draw_arc(p, radius * 1.25, clock * 0.25, clock * 0.25 + 5.2, 48, Color("#e0baff"), 3.0)
+			_draw_shape(p, PackedVector2Array([Vector2(0, -radius * 1.25), Vector2(radius * 0.72, -radius * 0.2), Vector2(radius * 0.5, radius), Vector2(-radius * 0.5, radius), Vector2(-radius * 0.72, -radius * 0.2)]), color, sin(clock) * 0.06)
+			for i in range(5):
+				var cx := p.x - radius * 0.75 + float(i) * radius * 0.38
+				draw_line(Vector2(cx, p.y - radius * 0.9), Vector2(cx + sin(clock + float(i)) * 5.0, p.y - radius * 1.55), Color("#d8aaff"), 3.0)
+			draw_circle(p + Vector2(0, -radius * 0.15), radius * 0.2, WHITE)
+		"FROST_COLOSSUS":
+			_draw_shape(p, PackedVector2Array([Vector2(0, -radius * 1.3), Vector2(radius * 0.9, -radius * 0.55), Vector2(radius, radius * 0.65), Vector2(radius * 0.35, radius), Vector2(-radius * 0.35, radius), Vector2(-radius, radius * 0.65), Vector2(-radius * 0.9, -radius * 0.55)]), color)
+			for i in range(6):
+				var a := float(i) * TAU / 6.0 + clock * 0.08
+				draw_line(p, p + Vector2.RIGHT.rotated(a) * radius * 1.5, Color("#d9fbff"), 3.0)
+			draw_circle(p, radius * 0.25, WHITE)
+		_:
+			draw_circle(p, radius * 0.82, color)
+			for i in range(8):
+				var a := clock * 0.3 + float(i) * TAU / 8.0
+				var ray := Vector2.RIGHT.rotated(a)
+				draw_line(p + ray * radius * 0.65, p + ray * radius * 1.75, color, 6.0, true)
+				draw_circle(p + ray * radius * 1.8, 4.0, Color("#ffb2c5"))
+			draw_arc(p, radius * 1.45 * phase_glow, clock, clock + 5.6, 64, Color("#ff8ca8"), 3.0)
+			draw_circle(p, radius * 0.3, Color("#260b24"))
+			draw_circle(p, radius * 0.12, WHITE)
 
 func _draw_tower_bar() -> void:
 	for i in range(TOWER_ORDER.size()):
