@@ -85,6 +85,8 @@ func _tick(delta: float) -> void:
 		if enemy.dead:
 			continue
 		enemy.anim += delta
+		enemy.hit_flash = maxf(0.0, float(enemy.hit_flash) - delta)
+		enemy.phase_flash = maxf(0.0, float(enemy.phase_flash) - delta)
 		enemy.slow = maxf(0.0, enemy.slow - delta)
 		enemy.stun = maxf(0.0, enemy.stun - delta)
 		var move_factor := 0.0 if enemy.stun > 0.0 else (0.55 if enemy.slow > 0.0 else 1.0)
@@ -102,6 +104,7 @@ func _tick(delta: float) -> void:
 		tower.cooldown = maxf(0.0, tower.cooldown - delta)
 		tower.anim += delta
 		tower.muzzle = maxf(0.0, tower.muzzle - delta)
+		tower.recoil = maxf(0.0, float(tower.get("recoil", 0.0)) - delta)
 		tower.disabled = maxf(0.0, tower.disabled - delta)
 		if tower.disabled <= 0.0 and tower.cooldown <= 0.0:
 			var target = _target_for(tower)
@@ -188,7 +191,8 @@ func _spawn_enemy(kind: String) -> void:
 		"reward": int(data.reward), "damage": float(data.damage),
 		"radius": float(data.radius), "color": Color(data.color),
 		"armor": float(data.get("armor", 0.0)), "slow": 0.0, "stun": 0.0,
-		"boss": boss, "phase": 1, "special": 5.0, "anim": randf() * 5.0,
+		"boss": boss, "phase": 1, "phase_flash": 0.0, "special": 5.0, "anim": randf() * 5.0,
+		"hit_flash": 0.0,
 		"dead": false, "stealth": bool(data.get("stealth", false)),
 		"flying": bool(data.get("flying", false)), "split": bool(data.get("split", false)),
 		"shield": bool(data.get("shield", false)), "split_done": false
@@ -227,6 +231,7 @@ func _fire(tower: Dictionary, target: Dictionary) -> void:
 		"pierce": tower.pierce, "kind": tower.kind
 	})
 	tower.muzzle = 0.12
+	tower.recoil = 0.14
 
 func _hit_target(shot: Dictionary) -> void:
 	var target: Dictionary = shot.target
@@ -234,6 +239,7 @@ func _hit_target(shot: Dictionary) -> void:
 	if target.shield:
 		damage *= 0.72
 	target.hp -= damage
+	target.hit_flash = 0.16
 	if shot.slow > 0.0:
 		target.slow = maxf(target.slow, shot.slow)
 	if shot.kind == "TESLA":
@@ -246,6 +252,7 @@ func _hit_target(shot: Dictionary) -> void:
 				continue
 			if center.distance_to(_path_pos(other.progress)) <= shot.splash:
 				other.hp -= damage * 0.48
+				other.hit_flash = 0.12
 				if shot.slow > 0.0:
 					other.slow = maxf(other.slow, shot.slow * 0.55)
 				if other.hp <= 0.0:
@@ -257,6 +264,7 @@ func _hit_target(shot: Dictionary) -> void:
 				continue
 			if _path_pos(other.progress).distance_to(_path_pos(target.progress)) <= 105.0:
 				other.hp -= damage * 0.62
+				other.hit_flash = 0.12
 				_add_effect(_path_pos(other.progress), shot.color, 7, 0.22)
 				if other.hp <= 0.0:
 					collateral.append(other)
@@ -268,6 +276,7 @@ func _hit_target(shot: Dictionary) -> void:
 				continue
 			if absf(other.progress - target.progress) <= 72.0:
 				other.hp -= damage * 0.58
+				other.hit_flash = 0.12
 				if other.hp <= 0.0:
 					collateral.append(other)
 				pierced += 1
@@ -283,7 +292,8 @@ func _kill_enemy(enemy: Dictionary) -> void:
 	enemy.dead = true
 	credits += enemy.reward
 	kills += 1
-	_add_effect(_path_pos(enemy.progress), enemy.color, 22 if enemy.boss else 12, 0.65)
+	_add_effect(_path_pos(enemy.progress), enemy.color, 30 if enemy.boss else 16, 0.72)
+	_add_ring(_path_pos(enemy.progress), enemy.color, 18.0 if enemy.boss else 10.0, 92.0 if enemy.boss else 48.0, 0.48)
 	if enemy.split and not enemy.split_done:
 		enemy.split_done = true
 		for i in range(2):
@@ -306,6 +316,8 @@ func _update_boss_phase(enemy: Dictionary) -> void:
 	if phase > enemy.phase:
 		enemy.phase = phase
 		enemy.speed *= 1.18
+		enemy.phase_flash = 1.0
+		_add_ring(_path_pos(enemy.progress), Color("#ff496f"), 28.0, 118.0, 0.72)
 		_add_effect(_path_pos(enemy.progress), Color("#ff496f"), 48, 1.0)
 		banner = "BOSS PHASE %d  //  %s" % [phase, enemy.kind.replace("_", " ")]
 		banner_time = 2.5
@@ -343,6 +355,9 @@ func _boss_special(enemy: Dictionary) -> void:
 			_add_effect(pos, Color("#ff496f"), 54, 1.2)
 			banner = "VOID TITAN // REALITY BREACH"
 	banner_time = 2.0
+
+func _add_ring(pos: Vector2, color: Color, start_radius: float, end_radius: float, duration: float) -> void:
+	effects.append({"pos": pos, "color": color, "time": duration, "max_time": duration, "ring": true, "start_radius": start_radius, "end_radius": end_radius})
 
 func _add_effect(pos: Vector2, color: Color, amount: int, duration: float) -> void:
 	for i in range(amount):
@@ -599,7 +614,10 @@ func _draw_battle() -> void:
 		_draw_projectile(shot)
 	for effect in effects:
 		var ratio: float = effect.time / effect.max_time
-		draw_circle(effect.pos + effect.velocity * (1.0 - ratio) * 0.12, effect.size * ratio, Color(effect.color, ratio))
+		if effect.get("ring", false):
+			draw_arc(effect.pos, lerpf(effect.start_radius, effect.end_radius, 1.0 - ratio), 0.0, TAU, 48, Color(effect.color, ratio * 0.82), 2.0 + ratio * 2.0)
+		else:
+			draw_circle(effect.pos + effect.velocity * (1.0 - ratio) * 0.12, effect.size * ratio, Color(effect.color, ratio))
 	_draw_core(Vector2(410, 755), 0.82)
 	draw_rect(Rect2(0, 790, 540, 170), Color("#081629"))
 	_draw_tower_bar()
@@ -643,11 +661,13 @@ func _draw_tower(tower: Dictionary, active: bool) -> void:
 	draw_circle(p, 17, Color("#102a40"))
 	draw_arc(p, 19, 0, TAU, 40, color, 2.0)
 	var barrel := Vector2.RIGHT.rotated(tower.angle)
-	draw_line(p, p + barrel * 19.0, color, 7.0, true)
+	var recoil_offset := float(tower.get("recoil", 0.0)) / 0.14 * 5.0
+	var muzzle_pos := p + barrel * (22.0 - recoil_offset)
+	draw_line(p - barrel * recoil_offset, p + barrel * (19.0 - recoil_offset), color, 7.0, true)
 	draw_circle(p, 8, color)
 	draw_circle(p, 3, WHITE)
 	if tower.muzzle > 0.0:
-		draw_circle(p + barrel * 22.0, 8.0 * tower.muzzle / 0.12, Color(color, 0.8))
+		draw_circle(muzzle_pos, 8.0 * tower.muzzle / 0.12, Color(color, 0.8))
 	if tower.disabled > 0.0:
 		draw_arc(p, 25, 0, TAU, 32, Color("#ff496f"), 3.0)
 	var tower_row: int = TOWER_ORDER.find(tower.kind)
@@ -666,6 +686,9 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		color.a = 0.42 + absf(sin(clock * 2.0)) * 0.32
 	draw_circle(p + Vector2(0, 4), radius * 1.35, Color(0.0, 0.0, 0.0, 0.28))
 	draw_circle(p, radius * 1.9, Color(color, 0.08))
+	if enemy.hit_flash > 0.0:
+		var hit_alpha: float = clampf(enemy.hit_flash / 0.16, 0.0, 1.0)
+		draw_circle(p, radius * 1.55, Color(1.0, 0.94, 0.88, hit_alpha * 0.72))
 	var sprite_frame := int(floor(enemy.anim * 8.0)) % 4
 	if enemy.boss:
 		var boss_row: int = BOSS_ROWS.get(enemy.kind, 0)
@@ -684,6 +707,10 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	draw_rect(Rect2(p.x - bar_width / 2.0, bar_y, bar_width, 5), Color("#401e35"))
 	draw_rect(Rect2(p.x - bar_width / 2.0, bar_y, bar_width * clampf(enemy.hp / enemy.max_hp, 0.0, 1.0), 5), Color("#ff6589") if enemy.boss else Color("#8bffbf"))
 	if enemy.boss:
+		if enemy.phase_flash > 0.0:
+			var phase_alpha: float = clampf(enemy.phase_flash, 0.0, 1.0)
+			draw_arc(p, radius * (2.0 + (1.0 - phase_alpha) * 1.1), 0.0, TAU, 56, Color("#ff496f", phase_alpha), 4.0)
+			_text("PHASE %d" % enemy.phase, int(p.y + radius + 24), 12, Color("#ff9cb4", phase_alpha), HORIZONTAL_ALIGNMENT_CENTER, p.x + 70)
 		_text(enemy.kind.replace("_", " "), int(bar_y - 8), 11, Color("#ff9cb4"), HORIZONTAL_ALIGNMENT_CENTER, p.x + 80)
 
 func _draw_shape(center: Vector2, points: PackedVector2Array, color: Color, rotation: float = 0.0) -> void:
