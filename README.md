@@ -10,9 +10,9 @@ The `feature/ascension-vertical-slice` branch begins the ASCENSION upgrade while
 - Four modes: Campaign, Endless, Boss Rush, and Challenge (Challenge has reduced starting resources, a weaker core, earlier elite enemy introduction, and increased enemy durability).
 - Eight selectable defense towers with distinct damage, rate, range, projectile speed, and special effects.
 - Eight enemy archetypes with armor, stealth, flying, shield, and splitting traits, rendered from a packed nine-row, four-frame SVG atlas (including fragments).
-- Five boss identities with dedicated rows in a packed five-row, four-frame SVG atlas.
+- Five boss identities with dedicated rows in a packed five-row, four-frame SVG atlas; boss arrivals, phase escalation, and special attacks have distinct runtime visual cues.
 - Five boss identities with three health phases and boss-specific battlefield abilities.
-- Homing projectiles, impact particles, animated muzzle flashes, tower recoil, enemy hit-flash reactions, expanding destruction shock rings, boss phase-transition rings, health bars, and a pulsing energy core.
+- Homing projectiles, impact particles, animated muzzle flashes, tower recoil, enemy hit-flash reactions, expanding destruction shock rings, boss phase transformations, per-boss attack telegraphs, cinematic entrance/defeat bursts, health bars, and a pulsing energy core.
 - Campaign progression target of 30 waves; Endless scaling has no wave cap.
 - Tower upgrades to MK II and MK III.
 - Local career records (best wave, cumulative eliminations, and runs played) saved between sessions.
@@ -32,7 +32,7 @@ The `feature/ascension-vertical-slice` branch begins the ASCENSION upgrade while
 - Web export remains the delivery target. The published `main` branch is not changed by this feature branch.
 
 ## Next production passes
-1. Replace the new procedural silhouettes with authored enemy, boss, and tower sprite/3D assets.
-2. Add full skeletal or sprite-sheet animation sets and dedicated boss intro/death sequences.
-3. Add map variants, campaign mission objectives, persistent progression, sound, accessibility and device-tier quality settings.
+1. Replace procedural silhouettes with authored enemy, boss, and tower sprite/3D assets; current boss phase changes are layered runtime effects, not alternate character meshes or authored deformation rigs.
+2. Add dedicated attack/stagger/death animation clips, tower charge/reload animations, and authored cinematic sequences.
+3. Add map hazards, campaign mission objectives, broader persistent progression, sound, accessibility and device-tier quality settings.
 4. Validate gameplay and performance on real mobile browsers before merging to `main`.
