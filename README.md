@@ -15,6 +15,7 @@ The `feature/ascension-vertical-slice` branch begins the ASCENSION upgrade while
 - Homing projectiles, impact particles, animated muzzle flashes, tower recoil, enemy attack/stagger/death states, tower charge/reload rings, expanding destruction shock rings, boss phase transformations, per-boss attack telegraphs, cinematic entrance/defeat bursts, health bars, and a pulsing energy core.
 - Five region-specific environmental hazards with visible warning zones and gameplay effects.
 - Procedural synth soundtrack and generated combat SFX, with an in-game mute toggle.
+- Reusable pools for projectile and visual-effect dictionaries, plus a hard cap on active effects.
 - Campaign Perfect Defense objective: complete a wave without core damage to earn a 55-credit bonus.
 - Runtime speed selector (1x, 1.5x, 2x) and expanded local career records including boss defeats.
 - Campaign progression target of 30 waves; Endless scaling has no wave cap.
@@ -34,6 +35,7 @@ The `feature/ascension-vertical-slice` branch begins the ASCENSION upgrade while
 ## Technical notes
 - Godot 4.3, Compatibility renderer, portrait 540x960 design canvas.
 - Music and one-shot combat sounds are synthesized at runtime with AudioStreamGenerator; no external audio files or licensed tracks are bundled.
+- Projectile and particle/effect dictionary instances are recycled through bounded pools to reduce allocation churn.
 - Biome hazards use a 1.55-second telegraph before resolving; their effects vary by region.
 - Enemy attack, stagger and death are state-driven runtime animations layered over the existing four-frame SVG atlas; towers expose charge/reload progress through animated rings.
 - Thirteen original vector sprite sheets are bundled (eight enemy types and five bosses), each with four animation frames; sector-specific route layouts, layered skyline geometry, and biome color treatments are drawn in-engine.
@@ -43,5 +45,5 @@ The `feature/ascension-vertical-slice` branch begins the ASCENSION upgrade while
 ## Remaining release work
 1. Commission or create final authored character/tower art, true multi-pose animation sets, alternate boss phase forms, and cinematic boss sequences; current effects remain procedural and atlas-based.
 2. Add authored audio/music assets and mix polish; the current soundtrack and combat cues are synthesized at runtime.
-3. Implement object pooling, memory/performance profiling, device-tier quality presets, and broader accessibility settings.
+3. Profile mobile memory/performance, add enemy pooling if profiling warrants it, and implement device-tier quality presets and broader accessibility settings.
 4. Validate gameplay balance, touch UX, audio playback, hazard fairness, and performance on real mobile browsers before merging to `main`.
