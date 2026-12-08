@@ -26,11 +26,11 @@ The `feature/ascension-vertical-slice` branch begins the ASCENSION upgrade while
 
 ## Technical notes
 - Godot 4.3, Compatibility renderer, portrait 540x960 design canvas.
-- No external art or audio assets are bundled in this pass; current visuals are procedural 2D drawing and particles.
+- No external art or audio assets are bundled in this pass; the new visual pass uses authored procedural 2D silhouettes, animated mechanical details, five sector-specific route layouts, layered skyline geometry, and biome color treatments.
 - Web export remains the delivery target. The published `main` branch is not changed by this feature branch.
 
 ## Next production passes
-1. Replace procedural stand-ins with authored enemy, boss, and tower sprite/3D assets.
+1. Replace the new procedural silhouettes with authored enemy, boss, and tower sprite/3D assets.
 2. Add full skeletal or sprite-sheet animation sets and dedicated boss intro/death sequences.
 3. Add map variants, campaign mission objectives, persistent progression, sound, accessibility and device-tier quality settings.
 4. Validate gameplay and performance on real mobile browsers before merging to `main`.
