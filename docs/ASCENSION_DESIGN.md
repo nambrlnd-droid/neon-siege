@@ -4,16 +4,16 @@
 
 NEON SIEGE is a portrait-first, premium-styled sci-fi tower defense game for mobile browsers. The player protects the NEXUS energy core from the VOIDBORN invasion. The visual target is a readable 2.5D cyberpunk battlefield: deep navy architecture, cyan/purple energy systems, warm hostile silhouettes, layered lighting, particles, and responsive combat feedback.
 
-The current ASCENSION branch is a playable-mechanics vertical slice, not the finished premium-art release. It includes three packed editable SVG atlases: nine enemy rows, five boss rows and eight tower rows, each with four frames. Runtime feedback includes enemy hit flashes, tower recoil, expanding death shock rings, boss-specific entrance/defeat bursts, three-phase visual escalation, and readable pre-attack telegraphs for boss specials. These are procedural in-engine effects layered over the existing four-frame atlas sprites, not skeletal rigs or alternate boss meshes. Dedicated attack/stagger/death clips, audio and mobile runtime testing remain in production.
+The current ASCENSION branch is an expanded playable-mechanics vertical slice, not the finished premium-art release. It includes three packed editable SVG atlases: nine enemy rows, five boss rows and eight tower rows, each with four frames. Runtime feedback now includes enemy attack/stagger/death states, tower charge/reload rings, boss entrance/phase/telegraph/defeat effects, five biome hazards with warning and impact phases, a synthesized soundtrack and combat SFX, a mute toggle, simulation speed controls, a campaign Perfect Defense bonus objective, and persistent boss-defeat records. These effects are procedural and layered over the existing atlas sprites, not skeletal rigs or alternate boss meshes. Final authored art, true deformation/rig animation, recorded audio assets, profiling, and mobile runtime testing remain.
 
 ## Game modes
 
 | Mode | Target rules | Current branch |
 |---|---|---|
-| Campaign | 30 waves, boss every 5 waves, five region chapters | 30-wave progression and five boss identities are wired; region-specific maps/story missions remain planned |
+| Campaign | 30 waves, boss every 5 waves, five region chapters | 30-wave progression, five boss identities, five region hazard types, and a no-core-damage bonus objective are wired; authored story missions remain planned |
 | Endless | No wave cap, escalating enemy composition and durability | Uncapped wave director and HP/speed scaling are implemented |
 | Boss Rush | Five bosses in sequence | Five-boss sequence is implemented |
-| Challenge | Scenario modifiers, restricted resources and special objectives | Hard-mode modifiers and a 15-wave completion target are implemented; bespoke mission objectives remain planned |
+| Challenge | Scenario modifiers, restricted resources and special objectives | Hard-mode modifiers and a 15-wave completion target are implemented; bespoke scenario objectives remain planned |
 
 ## Tower roster
 
@@ -28,7 +28,7 @@ Eight towers are represented in the data catalog:
 - Singularity: gravity-themed area damage and slow.
 - Drone: fast autonomous targeting and stealth detection.
 
-Towers have three upgrade ranks. The current upgrade path improves damage, range and fire rate. Branch-specific upgrades (e.g. Overload vs Chain Plasma) remain a future progression feature. Career records are persisted locally using a ConfigFile in the browser/user data directory.
+Towers have three upgrade ranks. The current upgrade path improves damage, range and fire rate. A runtime charge/reload ring communicates readiness. Branch-specific upgrades (e.g. Overload vs Chain Plasma) remain a future progression feature. Career records, including boss defeats, are persisted locally using a ConfigFile in the browser/user data directory.
 
 ## Enemy roster
 
@@ -65,12 +65,11 @@ The vertical slice includes:
 - Boss entrance scale-in, phase-dependent aura layers, per-special warning telegraphs, and multi-stage defeat burst.
 - Core pulse and damage flash.
 
-Future production work:
-- Authored enemy and boss silhouettes, rigged/sprite-sheet movement sets.
-- Dedicated attack, stagger, and death clips; authored boss cinematic sequences and actual mesh/sprite deformation between phases.
-- Per-tower recoil, charge-up, reload, projectile trails, impact decals and audio.
-- Dynamic lighting, weather, layered parallax city art, environmental destruction.
-- Audio/music mix and accessibility options.
+Implemented runtime animation states now include movement, attack, stagger and death; tower cooldown rings expose charge/reload progress. Remaining production work:
+- Authored enemy and boss silhouettes, rigged/sprite-sheet movement sets and real alternate phase forms.
+- Dedicated authored attack/stagger/death clips and cinematic boss sequences.
+- Final recorded audio assets, adaptive music composition and professional mix; current music and SFX are procedural synthesis.
+- Dynamic lighting, weather, layered parallax city art, environmental destruction and additional interactive cover.
 
 ## Maps and campaign regions
 
@@ -81,7 +80,7 @@ Planned region set:
 4. FROST SECTOR — frozen research installations.
 5. ORBITAL CORE — orbital structures and space-facing platforms.
 
-Five route layouts and sector treatments are selected by campaign chapter (six-wave chapters), by Endless rotation, and by Boss Rush encounter. Sector-specific skyline, atmospheric geometry, and route lighting are active. Full authored map scenes, terrain hazards, air lanes, destructible cover and interactive map events remain planned.
+Five route layouts and sector treatments are selected by campaign chapter (six-wave chapters), by Endless rotation, and by Boss Rush encounter. Sector-specific skyline, atmospheric geometry, and route lighting are active. Each region now has a telegraphed gameplay hazard: Nexus arc pulse, Iron bombardment, Void gravitic surge, Frost whiteout, and Orbital satellite strike. Full authored map scenes, air lanes, destructible cover and more complex interactive map events remain planned.
 
 ## Technical architecture
 
@@ -89,8 +88,10 @@ Five route layouts and sector treatments are selected by campaign chapter (six-w
 - Renderer: Compatibility.
 - Delivery: HTML5/Web export through GitHub Pages.
 - Design canvas: 540x960 portrait.
-- Gameplay: data-driven tower/enemy catalog, wave director logic, combat simulation, boss state and procedural VFX.
-- Performance: use object pooling for high-volume entities and particles before increasing enemy counts; cap active particles and tune quality tiers for mobile devices.
+- Gameplay: data-driven tower/enemy catalog, wave director logic, combat simulation, boss state, campaign clean-defense objective and procedural VFX/hazards.
+- Audio: runtime AudioStreamGenerator synthesizes a looping ambient bed and one-shot combat cues; an in-game mute control is available.
+- Accessibility: in-game mute and 1x/1.5x/2x simulation speed controls are available; broader color/contrast and reduced-motion options remain future work.
+- Performance: object pooling, active-particle caps, device-tier quality presets and profiling remain required before release.
 
 ## Release gates
 
