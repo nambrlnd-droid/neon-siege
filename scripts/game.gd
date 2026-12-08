@@ -89,10 +89,10 @@ func _path_length() -> float:
 func _path_pos(distance: float) -> Vector2:
 	var d := distance
 	for i in range(PATH.size() - 1):
-		var length := PATH[i].distance_to(PATH[i + 1])
-		if d <= length:
-			return PATH[i].lerp(PATH[i + 1], d / length)
-		d -= length
+		var segment_length: float = PATH[i].distance_to(PATH[i + 1])
+		if d <= segment_length:
+			return PATH[i].lerp(PATH[i + 1], d / segment_length)
+		d -= segment_length
 	return PATH[-1]
 
 func _spawn_enemy() -> void:
