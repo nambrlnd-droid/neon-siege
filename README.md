@@ -9,10 +9,10 @@ The `feature/ascension-vertical-slice` branch begins the ASCENSION upgrade while
 ### Implemented in this vertical-slice pass
 - Four modes: Campaign, Endless, Boss Rush, and Challenge (Challenge has reduced starting resources, a weaker core, earlier elite enemy introduction, and increased enemy durability).
 - Eight selectable defense towers with distinct damage, rate, range, projectile speed, and special effects.
-- Eight enemy archetypes with armor, stealth, flying, shield, and splitting traits, each using a dedicated four-frame SVG sprite sheet.
-- Five boss-specific four-frame SVG sprite sheets, loaded as animated textures at runtime.
+- Eight enemy archetypes with armor, stealth, flying, shield, and splitting traits, rendered from a packed nine-row, four-frame SVG atlas (including fragments).
+- Five boss identities with dedicated rows in a packed five-row, four-frame SVG atlas.
 - Five boss identities with three health phases and boss-specific battlefield abilities.
-- Homing projectiles, impact particles, animated muzzle flashes, rotating turret barrels, enemy health bars, and a pulsing energy core.
+- Homing projectiles, impact particles, animated muzzle flashes, tower recoil, enemy hit-flash reactions, expanding destruction shock rings, boss phase-transition rings, health bars, and a pulsing energy core.
 - Campaign progression target of 30 waves; Endless scaling has no wave cap.
 - Tower upgrades to MK II and MK III.
 - Local career records (best wave, cumulative eliminations, and runs played) saved between sessions.
