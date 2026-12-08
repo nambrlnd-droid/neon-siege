@@ -12,6 +12,7 @@ var active_map := -1
 var tower_nodes: Dictionary = {}
 var enemy_nodes: Dictionary = {}
 var projectile_nodes: Dictionary = {}
+var effect_nodes: Dictionary = {}
 var slot_nodes: Array[Node3D] = []
 var core_node: Node3D
 var hazard_node: Node3D
@@ -32,6 +33,7 @@ func _process(delta: float) -> void:
 	_sync_towers()
 	_sync_enemies()
 	_sync_projectiles()
+	_sync_effects()
 	_sync_core()
 	_sync_hazard()
 
@@ -367,6 +369,34 @@ func _sync_projectiles() -> void:
 		if not live_ids.has(uid):
 			projectile_nodes[uid].queue_free()
 			projectile_nodes.erase(uid)
+
+func _sync_effects() -> void:
+	var effects: Array = game.get("effects")
+	var live_ids: Dictionary = {}
+	for effect in effects:
+		if not bool(effect.get("ring", false)):
+			continue
+		var uid := int(effect.get("visual_id", -1))
+		live_ids[uid] = true
+		if not effect_nodes.has(uid):
+			var root := Node3D.new()
+			root.name = "ShockRing_%d" % uid
+			add_child(root)
+			var torus := TorusMesh.new()
+			torus.inner_radius = 0.94
+			torus.outer_radius = 1.0
+			var ring := _mesh(root, torus, _material(effect.color, 2.2, 0.05, 0.25), Vector3(0.0, 0.07, 0.0))
+			ring.rotation.x = PI * 0.5
+			effect_nodes[uid] = root
+		var node: Node3D = effect_nodes[uid]
+		var ratio := clampf(float(effect.time) / maxf(0.01, float(effect.max_time)), 0.0, 1.0)
+		var radius := lerpf(float(effect.start_radius), float(effect.end_radius), 1.0 - ratio) / WORLD_SCALE
+		node.position = _world_position(effect.pos)
+		node.scale = Vector3.ONE * maxf(0.03, radius)
+	for uid in effect_nodes.keys():
+		if not live_ids.has(uid):
+			effect_nodes[uid].queue_free()
+			effect_nodes.erase(uid)
 
 func _sync_hazard() -> void:
 	var hazard: Dictionary = game.get("active_hazard")
