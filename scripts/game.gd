@@ -16,6 +16,7 @@ const TOWER_ORDER := ["PULSE", "CRYO", "PLASMA", "RAIL", "TESLA", "ARTILLERY", "
 const CATALOG = preload("res://scripts/data/catalog.gd")
 const SAVES = preload("res://scripts/systems/save_manager.gd")
 const AUDIO_SCRIPT = preload("res://scripts/systems/audio_director.gd")
+const ARENA_SCRIPT = preload("res://scripts/visuals/arena_3d.gd")
 const ENEMY_ATLAS: Texture2D = preload("res://assets/sprites/enemy_atlas.svg")
 const BOSS_ATLAS: Texture2D = preload("res://assets/sprites/boss_atlas.svg")
 const TOWER_ATLAS: Texture2D = preload("res://assets/sprites/tower_atlas.svg")
@@ -63,6 +64,13 @@ var speed_scale := 1.0
 var core_flash := 0.0
 var selected_slot := -1
 var last_shot_angle := 0.0
+var next_visual_id := 1
+var emp_cooldown := 0.0
+var strike_cooldown := 0.0
+var overclock_cooldown := 0.0
+var overclock_time := 0.0
+var arena_viewport: SubViewport
+var arena_renderer: Node3D
 
 func _ready() -> void:
 	get_viewport().content_scale_size = Vector2i(540, 960)
@@ -73,6 +81,15 @@ func _ready() -> void:
 	bosses_defeated = int(career.get("bosses_defeated", 0))
 	audio_director = AUDIO_SCRIPT.new()
 	add_child(audio_director)
+	arena_viewport = SubViewport.new()
+	arena_viewport.size = Vector2i(540, 960)
+	arena_viewport.own_world_3d = true
+	arena_viewport.transparent_bg = false
+	arena_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(arena_viewport)
+	arena_renderer = ARENA_SCRIPT.new()
+	arena_viewport.add_child(arena_renderer)
+	arena_renderer.initialize(self)
 	set_process(true)
 	set_process_input(true)
 
@@ -93,6 +110,10 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _tick(delta: float) -> void:
+	emp_cooldown = maxf(0.0, emp_cooldown - delta)
+	strike_cooldown = maxf(0.0, strike_cooldown - delta)
+	overclock_cooldown = maxf(0.0, overclock_cooldown - delta)
+	overclock_time = maxf(0.0, overclock_time - delta)
 	if not spawn_queue.is_empty():
 		spawn_timer -= delta
 		if spawn_timer <= 0.0:
@@ -139,7 +160,8 @@ func _tick(delta: float) -> void:
 				enemy.attack_timer = 0.42
 				_sfx("warning")
 	for tower in towers:
-		tower.cooldown = maxf(0.0, tower.cooldown - delta)
+		var cooling_factor := 2.0 if overclock_time > 0.0 else 1.0
+		tower.cooldown = maxf(0.0, tower.cooldown - delta * cooling_factor)
 		tower.anim += delta
 		tower.muzzle = maxf(0.0, tower.muzzle - delta)
 		tower.recoil = maxf(0.0, float(tower.get("recoil", 0.0)) - delta)
@@ -148,7 +170,8 @@ func _tick(delta: float) -> void:
 			var target = _target_for(tower)
 			if target != null:
 				_fire(tower, target)
-				tower.cooldown = tower.rate / (1.0 + float(tower.level - 1) * 0.12)
+				var rate_boost := 1.75 if overclock_time > 0.0 else 1.0
+				tower.cooldown = tower.rate / (1.0 + float(tower.level - 1) * 0.12) / rate_boost
 				tower.cooldown_max = tower.cooldown
 	for shot in projectiles:
 		if shot.target.dead:
@@ -195,6 +218,64 @@ func _save_progress() -> void:
 	total_kills += kills
 	kills = 0
 
+
+func _activate_ability(index: int) -> void:
+	match index:
+		0:
+			if emp_cooldown > 0.0:
+				return
+			for enemy in enemies:
+				if enemy.dead:
+					continue
+				enemy.stun = maxf(enemy.stun, 1.05 if enemy.boss else 2.25)
+				enemy.hit_flash = 0.16
+				_add_ring(_path_pos(enemy.progress), Color("#58eaff"), 8.0, 76.0, 0.62)
+			emp_cooldown = 24.0
+			banner = "EMP BURST // HOSTILES DISRUPTED"
+			banner_time = 2.0
+			_sfx("boss")
+		1:
+			if strike_cooldown > 0.0:
+				return
+			var anchor: Dictionary = {}
+			for enemy in enemies:
+				if not enemy.dead and (anchor.is_empty() or enemy.progress > anchor.progress):
+					anchor = enemy
+			if anchor.is_empty():
+				banner = "ORBITAL STRIKE // NO HOSTILE TARGET"
+				banner_time = 1.5
+				return
+			var center: Vector2 = _path_pos(anchor.progress)
+			var defeated: Array[Dictionary] = []
+			for enemy in enemies:
+				if enemy.dead or _path_pos(enemy.progress).distance_to(center) > 148.0:
+					continue
+				var damage := 245.0 if not enemy.boss else 190.0
+				damage *= (1.0 - float(enemy.armor)) * (0.72 if enemy.shield else 1.0)
+				enemy.hp -= damage
+				enemy.hit_flash = 0.22
+				enemy.stagger = maxf(enemy.stagger, 0.24)
+				if enemy.hp <= 0.0:
+					defeated.append(enemy)
+			for enemy in defeated:
+				_kill_enemy(enemy)
+			_add_ring(center, Color("#ffb36b"), 18.0, 210.0, 0.95)
+			_add_effect(center, Color("#ffb36b"), 48, 0.9)
+			strike_cooldown = 30.0
+			banner = "ORBITAL STRIKE // IMPACT CONFIRMED"
+			banner_time = 2.0
+			_sfx("impact")
+		2:
+			if overclock_cooldown > 0.0:
+				return
+			overclock_time = 8.0
+			overclock_cooldown = 34.0
+			for tower in towers:
+				_add_ring(tower.pos, tower.color, 8.0, 54.0, 0.55)
+			banner = "OVERDRIVE // WEAPON SYSTEMS AT 175%"
+			banner_time = 2.0
+			_sfx("wave")
+
 func _damage_core(amount: float) -> void:
 	core_hp = maxf(0.0, core_hp - amount)
 	core_flash = 0.65
@@ -234,7 +315,7 @@ func _spawn_enemy(kind: String) -> void:
 	var hp: float = float(data.hp) * scale_hp
 	var boss := CATALOG.BOSSES.has(kind)
 	enemies.append({
-		"kind": kind, "progress": 0.0, "hp": hp, "max_hp": hp,
+		"visual_id": next_visual_id, "kind": kind, "progress": 0.0, "hp": hp, "max_hp": hp,
 		"speed": float(data.speed) * (1.0 + maxf(0.0, float(wave - 1)) * 0.004),
 		"reward": int(data.reward), "damage": float(data.damage),
 		"radius": float(data.radius), "color": Color(data.color),
@@ -245,6 +326,7 @@ func _spawn_enemy(kind: String) -> void:
 		"flying": bool(data.get("flying", false)), "split": bool(data.get("split", false)),
 		"shield": bool(data.get("shield", false)), "split_done": false
 	})
+	next_visual_id += 1
 	if boss:
 		boss_name = kind
 		boss_intro = 2.8
@@ -275,6 +357,7 @@ func _fire(tower: Dictionary, target: Dictionary) -> void:
 	var travel := maxf(0.08, tower.pos.distance_to(target_pos) / speed)
 	var projectile := _take_projectile()
 	projectile.merge({
+		"visual_id": next_visual_id,
 		"pos": tower.pos + Vector2.RIGHT.rotated(tower.angle) * 16.0,
 		"target": target, "damage": tower.damage * (1.0 + float(tower.level - 1) * 0.35),
 		"color": color, "speed": speed, "time": travel + 0.4,
@@ -282,6 +365,7 @@ func _fire(tower: Dictionary, target: Dictionary) -> void:
 		"pierce": tower.pierce, "kind": tower.kind
 	})
 	projectiles.append(projectile)
+	next_visual_id += 1
 	tower.muzzle = 0.12
 	tower.recoil = 0.14
 	_sfx("fire")
@@ -459,7 +543,8 @@ func _add_ring(pos: Vector2, color: Color, start_radius: float, end_radius: floa
 	if effects.size() >= MAX_EFFECTS:
 		_recycle_effect(effects.pop_front())
 	var ring := _take_effect()
-	ring.merge({"pos": pos, "color": color, "time": duration, "max_time": duration, "ring": true, "start_radius": start_radius, "end_radius": end_radius})
+	ring.merge({"visual_id": next_visual_id, "pos": pos, "color": color, "time": duration, "max_time": duration, "ring": true, "start_radius": start_radius, "end_radius": end_radius})
+	next_visual_id += 1
 	effects.append(ring)
 
 func _add_effect(pos: Vector2, color: Color, amount: int, duration: float) -> void:
@@ -531,7 +616,7 @@ func _build(pos: Vector2, kind: String, free := false) -> void:
 	if not free:
 		credits -= int(data.cost)
 	towers.append({
-		"pos": pos, "kind": kind, "damage": float(data.damage),
+		"visual_id": next_visual_id, "pos": pos, "kind": kind, "damage": float(data.damage),
 		"rate": float(data.rate), "range": float(data.range),
 		"cooldown": 0.25, "color": Color(data.color),
 		"projectile_speed": float(data.projectile_speed),
@@ -539,6 +624,7 @@ func _build(pos: Vector2, kind: String, free := false) -> void:
 		"chain": int(data.get("chain", 0)), "pierce": int(data.get("pierce", 0)),
 		"level": 1, "anim": 0.0, "angle": -PI / 2.0, "muzzle": 0.0, "disabled": 0.0, "cooldown_max": 0.25
 	})
+	next_visual_id += 1
 
 func _start_wave() -> void:
 	if wave_running or not spawn_queue.is_empty() or not enemies.is_empty():
@@ -651,22 +737,32 @@ func _tap(raw: Vector2) -> void:
 	if Rect2(80, 902, 380, 48).has_point(p):
 		_start_wave()
 		return
-	if Rect2(360, 738, 160, 48).has_point(p):
+	if Rect2(345, 690, 175, 38).has_point(p):
 		_upgrade_selected()
 		return
+	if Rect2(18, 738, 160, 48).has_point(p):
+		_activate_ability(0)
+		return
+	if Rect2(190, 738, 160, 48).has_point(p):
+		_activate_ability(1)
+		return
+	if Rect2(362, 738, 160, 48).has_point(p):
+		_activate_ability(2)
+		return
+	var world_p: Vector2 = arena_renderer.call("screen_to_game", p)
 	for i in range(towers.size()):
-		if p.distance_to(towers[i].pos) <= 27.0:
+		if world_p.distance_to(towers[i].pos) <= 27.0:
 			selected_slot = i
 			return
 	for i in range(SLOTS.size()):
-		if p.distance_to(SLOTS[i]) <= 31.0:
+		if world_p.distance_to(SLOTS[i]) <= 31.0:
 			_build(SLOTS[i], selected_tower)
 			selected_slot = -1
 			return
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, DESIGN), BG)
-	_draw_background()
+	if arena_viewport != null:
+		draw_texture_rect(arena_viewport.get_texture(), Rect2(Vector2.ZERO, DESIGN), false)
 	if state == "menu":
 		_draw_menu()
 	elif state == "battle":
@@ -732,7 +828,6 @@ func _draw_menu() -> void:
 	_text("NEXUS DEFENSE NETWORK", 48, 15, Color("#819bb5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_text("NEON", 142, 62, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_text("SIEGE", 207, 62, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
-	_draw_core(Vector2(270, 355), 1.0)
 	_text("ASCENSION // DEFEND THE LAST LIGHT", 465, 15, Color("#a9c5d9"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_menu_button(Rect2(45, 500, 215, 74), "CAMPAIGN", CYAN)
 	_menu_button(Rect2(280, 500, 215, 74), "ENDLESS", Color("#8bffbf"))
@@ -741,58 +836,45 @@ func _draw_menu() -> void:
 	_text("TACTICAL DEFENSE SYSTEM  //  WEB EDITION", 825, 13, Color("#718ba5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 
 func _draw_battle() -> void:
-	draw_rect(Rect2(0, 0, 540, 112), Color("#081629"))
-	_text("%s  //  %s" % [MAP_NAMES[_map_index()], mode.replace("_", " ")], 30, 13, MAP_ACCENTS[_map_index()], HORIZONTAL_ALIGNMENT_LEFT, 300)
-	_text("WAVE %02d" % wave, 66, 24, CYAN, HORIZONTAL_ALIGNMENT_LEFT, 190)
-	_text("%d CREDITS" % credits, 42, 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 540)
-	_text("CORE %d%%" % int(core_hp), 83, 15, Color("#8bffbf"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	draw_rect(Rect2(0, 0, 540, 116), Color("#071426", 0.94))
+	draw_line(Vector2(14, 115), Vector2(526, 115), Color(MAP_ACCENTS[_map_index()], 0.62), 1.5)
+	_text_at("%s  /  %s" % [MAP_NAMES[_map_index()], mode.replace("_", " ")], 18, 30, 12, MAP_ACCENTS[_map_index()], HORIZONTAL_ALIGNMENT_LEFT, 240)
+	_text_at("WAVE %02d" % wave, 18, 72, 26, CYAN, HORIZONTAL_ALIGNMENT_LEFT, 140)
+	_text_at("%d CR" % credits, 174, 56, 16, GOLD, HORIZONTAL_ALIGNMENT_LEFT, 112)
+	_text_at("CORE  %d%%" % int(core_hp), 174, 83, 12, Color("#8bffbf"), HORIZONTAL_ALIGNMENT_LEFT, 112)
 	if mode == "CAMPAIGN":
-		_text("OBJECTIVE // PERFECT DEFENSE: NO CORE DAMAGE", 106, 9, Color("#8bffbf", 0.72), HORIZONTAL_ALIGNMENT_CENTER, 540)
-	draw_rect(Rect2(310, 20, 65, 65), Color("#102a40"), true)
-	_text("%.1fx" % speed_scale, 59, 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 375)
-	draw_rect(Rect2(380, 20, 65, 65), Color("#102a40"), true)
-	_text("♪", 48, 22, Color("#ffcf70") if audio_director.is_muted() else CYAN, HORIZONTAL_ALIGNMENT_CENTER, 445)
-	_text("OFF" if audio_director.is_muted() else "ON", 70, 9, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 445)
-	draw_rect(Rect2(455, 20, 65, 65), Color("#102a40"), true)
-	_text("Ⅱ", 66, 28, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
-	_draw_path()
-	_draw_hazard()
-	for i in range(SLOTS.size()):
-		var occupied := false
-		for tower in towers:
-			if tower.pos.distance_to(SLOTS[i]) < 5.0: occupied = true
-		if not occupied:
-			draw_circle(SLOTS[i], 24, Color(0.08, 0.8, 1.0, 0.045))
-			draw_arc(SLOTS[i], 24, 0, TAU, 32, Color(0.16, 0.8, 1.0, 0.38), 1.5)
-			draw_line(SLOTS[i] + Vector2(-5, 0), SLOTS[i] + Vector2(5, 0), Color(0.2, 0.8, 1.0, 0.35), 1.0)
-			draw_line(SLOTS[i] + Vector2(0, -5), SLOTS[i] + Vector2(0, 5), Color(0.2, 0.8, 1.0, 0.35), 1.0)
-	for i in range(towers.size()):
-		_draw_tower(towers[i], i == selected_slot)
-	for enemy in enemies:
-		_draw_enemy(enemy)
-	for shot in projectiles:
-		_draw_projectile(shot)
-	for effect in effects:
-		var ratio: float = effect.time / effect.max_time
-		if effect.get("ring", false):
-			draw_arc(effect.pos, lerpf(effect.start_radius, effect.end_radius, 1.0 - ratio), 0.0, TAU, 48, Color(effect.color, ratio * 0.82), 2.0 + ratio * 2.0)
+		_text_at("PERFECT DEFENSE BONUS ACTIVE", 18, 101, 9, Color("#8bffbf", 0.78), HORIZONTAL_ALIGNMENT_LEFT, 220)
+	for item in [{"x": 310.0, "label": "%.1fx" % speed_scale, "color": GOLD}, {"x": 380.0, "label": "♪", "color": CYAN if not audio_director.is_muted() else GOLD}, {"x": 455.0, "label": "Ⅱ", "color": CYAN}]:
+		var button_rect := Rect2(float(item.x), 20, 65, 65)
+		draw_rect(button_rect, Color("#122b43", 0.96))
+		draw_rect(button_rect, Color(item.color, 0.72), false, 1.4)
+		_text_at(str(item.label), button_rect.position.x, 61, 19, item.color, HORIZONTAL_ALIGNMENT_CENTER, button_rect.size.x)
+		if item.label == "♪":
+			_text_at("AUDIO", button_rect.position.x, 77, 8, WHITE, HORIZONTAL_ALIGNMENT_CENTER, button_rect.size.x)
+		elif item.label == "Ⅱ":
+			_text_at("PAUSE", button_rect.position.x, 77, 8, WHITE, HORIZONTAL_ALIGNMENT_CENTER, button_rect.size.x)
 		else:
-			draw_circle(effect.pos + effect.velocity * (1.0 - ratio) * 0.12, effect.size * ratio, Color(effect.color, ratio))
-	_draw_core(Vector2(410, 755), 0.82)
-	draw_rect(Rect2(0, 790, 540, 170), Color("#081629"))
-	_draw_tower_bar()
-	_menu_button(Rect2(80, 902, 380, 48), "DEPLOY NEXT WAVE", Color("#8bffbf"))
+			_text_at("SPEED", button_rect.position.x, 77, 8, WHITE, HORIZONTAL_ALIGNMENT_CENTER, button_rect.size.x)
+	if banner_time > 0.0:
+		draw_rect(Rect2(18, 692, 312, 34), Color("#071426", 0.92))
+		draw_rect(Rect2(18, 692, 312, 34), Color(MAP_ACCENTS[_map_index()], 0.38), false, 1.0)
+		_text_at(banner, 22, 714, 9, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 304)
 	if selected_slot >= 0 and selected_slot < towers.size():
 		var selected: Dictionary = towers[selected_slot]
-		_menu_button(Rect2(360, 738, 160, 43), "UPGRADE  %d C" % (125 * selected.level), GOLD)
-	if banner_time > 0.0:
-		_text(banner, 774, 14, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
+		_menu_button(Rect2(345, 690, 175, 38), "UPGRADE  %d CR" % (125 * int(selected.level)), GOLD)
+	_draw_ability_bar()
+	draw_rect(Rect2(0, 792, 540, 168), Color("#071426", 0.98))
+	draw_line(Vector2(0, 792), Vector2(540, 792), Color("#34536e"), 1.0)
+	_draw_tower_bar()
+	_menu_button(Rect2(80, 902, 380, 48), "DEPLOY NEXT WAVE", Color("#8bffbf"))
 	if paused:
-		draw_rect(Rect2(0, 0, 540, 960), Color(0.01, 0.025, 0.06, 0.88))
-		_text("SYSTEM PAUSED", 375, 32, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
+		draw_rect(Rect2(0, 0, 540, 960), Color(0.01, 0.025, 0.06, 0.84))
+		draw_rect(Rect2(48, 340, 444, 350), Color("#0a1a2c", 0.98))
+		draw_rect(Rect2(48, 340, 444, 350), Color("#32e6ff", 0.45), false, 2.0)
+		_text("SYSTEM PAUSED", 404, 30, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
 		_menu_button(Rect2(80, 455, 380, 76), "RESUME", Color("#8bffbf"))
 		_menu_button(Rect2(80, 550, 380, 76), "RESTART RUN", Color("#bd83ff"))
-		_menu_button(Rect2(80, 645, 380, 76), "MAIN MENU", Color("#ff718f"))
+		_menu_button(Rect2(80, 645, 380, 45), "MAIN MENU", Color("#ff718f"))
 
 func _tick_hazard(delta: float) -> void:
 	if not wave_running and enemies.is_empty():
@@ -1096,17 +1178,35 @@ func _draw_projectile(shot: Dictionary) -> void:
 			draw_circle(p, 4.0, color)
 			draw_circle(p, 1.5, WHITE)
 
+func _draw_ability_bar() -> void:
+	var abilities := [
+		{"x": 18.0, "name": "EMP", "cooldown": emp_cooldown, "color": Color("#58eaff"), "detail": "STUN"},
+		{"x": 190.0, "name": "ORBITAL", "cooldown": strike_cooldown, "color": Color("#ffb36b"), "detail": "STRIKE"},
+		{"x": 362.0, "name": "OVERDRIVE", "cooldown": overclock_cooldown, "color": Color("#bd83ff"), "detail": "8 SEC"}
+	]
+	for ability in abilities:
+		var x := float(ability.x)
+		var ready := float(ability.cooldown) <= 0.0
+		var tint: Color = ability.color if ready else Color("#52677b")
+		var rect := Rect2(x, 738, 160, 48)
+		draw_rect(rect, Color("#0c1e32", 0.98))
+		draw_rect(rect, Color(tint, 0.72 if ready else 0.35), false, 1.5)
+		_text_at(str(ability.name), x + 7.0, 758, 11, tint, HORIZONTAL_ALIGNMENT_LEFT, 92)
+		_text_at(str(ability.detail), x + 7.0, 776, 8, Color("#a6bacd"), HORIZONTAL_ALIGNMENT_LEFT, 92)
+		_text_at("READY" if ready else "%ds" % ceili(float(ability.cooldown)), x + 96.0, 768, 12, WHITE if ready else Color("#9aabba"), HORIZONTAL_ALIGNMENT_RIGHT, 56)
+
 func _draw_tower_bar() -> void:
 	for i in range(TOWER_ORDER.size()):
 		var kind: String = TOWER_ORDER[i]
 		var data: Dictionary = CATALOG.TOWERS[kind]
 		var x := float(i) * 67.5 + 2.0
-		var r := Rect2(x, 804, 64, 82)
-		draw_rect(r, Color("#10243a"))
-		draw_rect(r, Color(data.color) if selected_tower == kind else Color("#29445c"), false, 2.0)
-		draw_circle(Vector2(x + 32, 829), 10, Color(data.color))
-		_text(kind.substr(0, 5), 858, 10, WHITE, HORIZONTAL_ALIGNMENT_CENTER, x + 64)
-		_text(str(data.cost), 879, 10, GOLD, HORIZONTAL_ALIGNMENT_CENTER, x + 64)
+		var r := Rect2(x, 802, 64, 86)
+		draw_rect(r, Color("#10243a", 0.98))
+		draw_rect(r, Color(data.color) if selected_tower == kind else Color("#29445c"), false, 2.0 if selected_tower == kind else 1.0)
+		draw_circle(Vector2(x + 32, 824), 9, Color(data.color))
+		draw_circle(Vector2(x + 32, 824), 3, WHITE)
+		_text_at(kind.substr(0, 5), x, 852, 9, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 64)
+		_text_at("%d CR" % int(data.cost), x, 874, 9, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 64)
 
 func _draw_core(p: Vector2, scale: float) -> void:
 	var pulse := 1.0 + sin(clock * 3.0) * 0.06
@@ -1122,16 +1222,19 @@ func _draw_core(p: Vector2, scale: float) -> void:
 
 func _draw_result() -> void:
 	_text("MISSION COMPLETE" if state == "victory" else "CORE BREACHED", 330, 34, Color("#8bffbf") if state == "victory" else Color("#ff496f"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-	_draw_core(Vector2(270, 465), 1.15)
 	_text("WAVE %d  //  RUN ELIMINATIONS %d" % [wave, total_kills], 580, 19, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_text("BEST DEFENSE  //  WAVE %d" % best_wave, 620, 14, Color("#91a9c1"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_text("CAREER RUNS %d  //  TOTAL ELIMINATIONS %d" % [runs_played, total_kills], 650, 12, Color("#718ba5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_menu_button(Rect2(80, 690, 380, 86), "RETURN TO COMMAND", CYAN)
 
 func _menu_button(rect: Rect2, label: String, color: Color) -> void:
-	draw_rect(rect, Color(color, 0.10))
-	draw_rect(rect, color, false, 2.0)
-	_text(label, rect.position.y + rect.size.y * 0.62, 17, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
+	draw_rect(rect, Color("#0b1c30", 0.92))
+	draw_rect(rect, Color(color, 0.13))
+	draw_rect(rect, color, false, 1.8)
+	_text_at(label, rect.position.x, rect.position.y + rect.size.y * 0.62, 16, WHITE, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
 
 func _text(value: String, y: float, size: int, color: Color, align: HorizontalAlignment, width: float) -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(0, y), value, align, width, size, color)
+
+func _text_at(value: String, x: float, y: float, size: int, color: Color, align: HorizontalAlignment, width: float) -> void:
+	draw_string(ThemeDB.fallback_font, Vector2(x, y), value, align, width, size, color)
