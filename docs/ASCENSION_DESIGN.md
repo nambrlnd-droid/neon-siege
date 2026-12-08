@@ -91,7 +91,7 @@ Five route layouts and sector treatments are selected by campaign chapter (six-w
 - Gameplay: data-driven tower/enemy catalog, wave director logic, combat simulation, boss state, campaign clean-defense objective and procedural VFX/hazards.
 - Audio: runtime AudioStreamGenerator synthesizes a looping ambient bed and one-shot combat cues; an in-game mute control is available.
 - Accessibility: in-game mute and 1x/1.5x/2x simulation speed controls are available; broader color/contrast and reduced-motion options remain future work.
-- Performance: object pooling, active-particle caps, device-tier quality presets and profiling remain required before release.
+- Performance: projectile and visual-effect dictionary pools plus a 360-effect active cap are implemented. Enemy pooling, device-tier quality presets, and mobile memory/frame-time profiling remain release tasks.
 
 ## Release gates
 
