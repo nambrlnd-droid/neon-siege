@@ -14,6 +14,7 @@ const SLOTS := [Vector2(100, 245), Vector2(430, 260), Vector2(65, 430), Vector2(
 const TOWER_ORDER := ["PULSE", "CRYO", "PLASMA", "RAIL", "TESLA", "ARTILLERY", "SINGULARITY", "DRONE"]
 const CATALOG = preload("res://scripts/data/catalog.gd")
 const SAVES = preload("res://scripts/systems/save_manager.gd")
+const AUDIO_SCRIPT = preload("res://scripts/systems/audio_director.gd")
 const ENEMY_ATLAS: Texture2D = preload("res://assets/sprites/enemy_atlas.svg")
 const BOSS_ATLAS: Texture2D = preload("res://assets/sprites/boss_atlas.svg")
 const TOWER_ATLAS: Texture2D = preload("res://assets/sprites/tower_atlas.svg")
@@ -45,6 +46,10 @@ var kills := 0
 var best_wave := 0
 var total_kills := 0
 var runs_played := 0
+var bosses_defeated := 0
+var audio_director: Node
+var hazard_timer := 8.0
+var active_hazard: Dictionary = {}
 var banner := "DEFEND THE LAST LIGHT"
 var banner_time := 3.0
 var boss_intro := 0.0
@@ -61,6 +66,9 @@ func _ready() -> void:
 	best_wave = int(career.get("best_wave", 0))
 	total_kills = int(career.get("total_kills", 0))
 	runs_played = int(career.get("runs_played", 0))
+	bosses_defeated = int(career.get("bosses_defeated", 0))
+	audio_director = AUDIO_SCRIPT.new()
+	add_child(audio_director)
 	set_process(true)
 	set_process_input(true)
 
@@ -83,17 +91,20 @@ func _tick(delta: float) -> void:
 		if spawn_timer <= 0.0:
 			_spawn_enemy(spawn_queue.pop_front())
 			spawn_timer = maxf(0.30, 0.86 - float(wave) * 0.012)
+	_tick_hazard(delta)
 	for enemy in enemies:
 		if enemy.dead:
+			enemy.death_time = maxf(0.0, float(enemy.get("death_time", 0.0)) - delta)
 			continue
 		enemy.anim += delta
 		enemy.hit_flash = maxf(0.0, float(enemy.hit_flash) - delta)
 		enemy.phase_flash = maxf(0.0, float(enemy.phase_flash) - delta)
 		enemy.enter_time = maxf(0.0, float(enemy.get("enter_time", 0.0)) - delta)
 		enemy.attack_flash = maxf(0.0, float(enemy.get("attack_flash", 0.0)) - delta)
+		enemy.stagger = maxf(0.0, float(enemy.get("stagger", 0.0)) - delta)
 		enemy.slow = maxf(0.0, enemy.slow - delta)
 		enemy.stun = maxf(0.0, enemy.stun - delta)
-		var move_factor := 0.0 if enemy.stun > 0.0 else (0.55 if enemy.slow > 0.0 else 1.0)
+		var move_factor := 0.0 if enemy.stun > 0.0 or enemy.stagger > 0.0 else (0.55 if enemy.slow > 0.0 else 1.0)
 		if enemy.boss:
 			_update_boss_phase(enemy)
 			enemy.special -= delta
@@ -105,10 +116,21 @@ func _tick(delta: float) -> void:
 				if enemy.telegraph <= 0.0:
 					_boss_special(enemy)
 					enemy.special = maxf(3.2, 7.0 - float(enemy.phase) * 0.8)
-		enemy.progress += enemy.speed * move_factor * delta
-		if enemy.progress >= _path_length():
-			_damage_core(enemy.damage)
-			enemy.dead = true
+		if enemy.attacking:
+			enemy.attack_timer -= delta
+			if enemy.attack_timer <= 0.0:
+				_damage_core(enemy.damage)
+				enemy.dead = true
+				enemy.death_time = 0.24
+				_sfx("impact")
+		else:
+			enemy.progress += enemy.speed * move_factor * delta
+			var attack_start := _path_length() - maxf(20.0, enemy.radius * 0.8)
+			if enemy.progress >= attack_start:
+				enemy.progress = attack_start
+				enemy.attacking = true
+				enemy.attack_timer = 0.42
+				_sfx("warning")
 	for tower in towers:
 		tower.cooldown = maxf(0.0, tower.cooldown - delta)
 		tower.anim += delta
@@ -120,6 +142,7 @@ func _tick(delta: float) -> void:
 			if target != null:
 				_fire(tower, target)
 				tower.cooldown = tower.rate / (1.0 + float(tower.level - 1) * 0.12)
+				tower.cooldown_max = tower.cooldown
 	for shot in projectiles:
 		if shot.target.dead:
 			shot.time = 0.0
@@ -132,7 +155,7 @@ func _tick(delta: float) -> void:
 			_hit_target(shot)
 			shot.time = 0.0
 	projectiles = projectiles.filter(func(s): return s.time > 0.0)
-	enemies = enemies.filter(func(e): return not e.dead)
+	enemies = enemies.filter(func(e): return not e.dead or float(e.get("death_time", 0.0)) > 0.0)
 	if core_hp <= 0.0:
 		state = "game_over"
 		paused = false
@@ -153,7 +176,7 @@ func _tick(delta: float) -> void:
 		_save_progress()
 
 func _save_progress() -> void:
-	SAVES.save_data({"best_wave": best_wave, "total_kills": total_kills + kills, "runs_played": runs_played})
+	SAVES.save_data({"best_wave": best_wave, "total_kills": total_kills + kills, "runs_played": runs_played, "bosses_defeated": bosses_defeated})
 	total_kills += kills
 	kills = 0
 
@@ -161,6 +184,7 @@ func _damage_core(amount: float) -> void:
 	core_hp = maxf(0.0, core_hp - amount)
 	core_flash = 0.65
 	_add_effect(Vector2(410, 755), Color("#ff496f"), 18, 0.65)
+	_sfx("impact")
 
 func _map_index() -> int:
 	if mode == "BOSS_RUSH":
@@ -202,7 +226,7 @@ func _spawn_enemy(kind: String) -> void:
 		"armor": float(data.get("armor", 0.0)), "slow": 0.0, "stun": 0.0,
 		"boss": boss, "phase": 1, "phase_flash": 0.0, "special": 5.0, "telegraph": 0.0, "anim": randf() * 5.0,
 		"enter_time": 1.35 if boss else 0.0, "attack_flash": 0.0, "hit_flash": 0.0,
-		"dead": false, "stealth": bool(data.get("stealth", false)),
+		"dead": false, "death_time": 0.0, "stagger": 0.0, "attacking": false, "attack_timer": 0.0, "stealth": bool(data.get("stealth", false)),
 		"flying": bool(data.get("flying", false)), "split": bool(data.get("split", false)),
 		"shield": bool(data.get("shield", false)), "split_done": false
 	})
@@ -243,6 +267,7 @@ func _fire(tower: Dictionary, target: Dictionary) -> void:
 	})
 	tower.muzzle = 0.12
 	tower.recoil = 0.14
+	_sfx("fire")
 
 func _hit_target(shot: Dictionary) -> void:
 	var target: Dictionary = shot.target
@@ -251,6 +276,8 @@ func _hit_target(shot: Dictionary) -> void:
 		damage *= 0.72
 	target.hp -= damage
 	target.hit_flash = 0.16
+	target.stagger = maxf(float(target.get("stagger", 0.0)), 0.07 if damage < 30.0 else 0.15)
+	_sfx("hit")
 	if shot.slow > 0.0:
 		target.slow = maxf(target.slow, shot.slow)
 	if shot.kind == "TESLA":
@@ -264,6 +291,7 @@ func _hit_target(shot: Dictionary) -> void:
 			if center.distance_to(_path_pos(other.progress)) <= shot.splash:
 				other.hp -= damage * 0.48
 				other.hit_flash = 0.12
+				other.stagger = maxf(float(other.get("stagger", 0.0)), 0.06)
 				if shot.slow > 0.0:
 					other.slow = maxf(other.slow, shot.slow * 0.55)
 				if other.hp <= 0.0:
@@ -276,6 +304,7 @@ func _hit_target(shot: Dictionary) -> void:
 			if _path_pos(other.progress).distance_to(_path_pos(target.progress)) <= 105.0:
 				other.hp -= damage * 0.62
 				other.hit_flash = 0.12
+				other.stagger = maxf(float(other.get("stagger", 0.0)), 0.06)
 				_add_effect(_path_pos(other.progress), shot.color, 7, 0.22)
 				if other.hp <= 0.0:
 					collateral.append(other)
@@ -288,6 +317,7 @@ func _hit_target(shot: Dictionary) -> void:
 			if absf(other.progress - target.progress) <= 72.0:
 				other.hp -= damage * 0.58
 				other.hit_flash = 0.12
+				other.stagger = maxf(float(other.get("stagger", 0.0)), 0.06)
 				if other.hp <= 0.0:
 					collateral.append(other)
 				pierced += 1
@@ -301,11 +331,14 @@ func _kill_enemy(enemy: Dictionary) -> void:
 	if enemy.dead:
 		return
 	enemy.dead = true
+	enemy.death_time = 0.38
+	_sfx("death")
 	credits += enemy.reward
 	kills += 1
 	_add_effect(_path_pos(enemy.progress), enemy.color, 30 if enemy.boss else 16, 0.72)
 	_add_ring(_path_pos(enemy.progress), enemy.color, 18.0 if enemy.boss else 10.0, 92.0 if enemy.boss else 48.0, 0.48)
 	if enemy.boss:
+		bosses_defeated += 1
 		var defeat_pos := _path_pos(enemy.progress)
 		var boss_color := _boss_accent(enemy.kind)
 		_add_ring(defeat_pos, boss_color, 26.0, 188.0, 0.92)
@@ -328,6 +361,9 @@ func _kill_enemy(enemy: Dictionary) -> void:
 			child.reward = 7
 			child.progress = enemy.progress
 			child.dead = false
+			child.death_time = 0.0
+			child.attacking = false
+			child.attack_timer = 0.0
 			child.split = false
 			enemies.append(child)
 
@@ -337,6 +373,7 @@ func _update_boss_phase(enemy: Dictionary) -> void:
 	if phase > enemy.phase:
 		enemy.phase = phase
 		enemy.speed *= 1.18
+		_sfx("boss")
 		enemy.phase_flash = 1.0
 		var phase_color := _boss_accent(enemy.kind)
 		_add_ring(_path_pos(enemy.progress), phase_color, 28.0, 152.0, 0.82)
@@ -448,7 +485,7 @@ func _build(pos: Vector2, kind: String, free := false) -> void:
 		"projectile_speed": float(data.projectile_speed),
 		"splash": float(data.get("splash", 0.0)), "slow": float(data.get("slow", 0.0)),
 		"chain": int(data.get("chain", 0)), "pierce": int(data.get("pierce", 0)),
-		"level": 1, "anim": 0.0, "angle": -PI / 2.0, "muzzle": 0.0, "disabled": 0.0
+		"level": 1, "anim": 0.0, "angle": -PI / 2.0, "muzzle": 0.0, "disabled": 0.0, "cooldown_max": 0.25
 	})
 
 func _start_wave() -> void:
@@ -464,6 +501,7 @@ func _start_wave() -> void:
 	wave_running = true
 	spawn_queue = _make_wave(wave)
 	spawn_timer = 0.15
+	_sfx("wave")
 	banner = "BOSS INBOUND" if _is_boss_wave(wave) else "INCOMING WAVE %02d" % wave
 	banner_time = 2.0
 
@@ -532,6 +570,9 @@ func _tap(raw: Vector2) -> void:
 		return
 	if state == "victory" or state == "game_over":
 		if Rect2(80, 690, 380, 86).has_point(p): state = "menu"
+		return
+	if Rect2(380, 20, 65, 65).has_point(p):
+		audio_director.set_muted(not audio_director.is_muted())
 		return
 	if Rect2(455, 20, 65, 65).has_point(p):
 		paused = not paused
@@ -644,9 +685,13 @@ func _draw_battle() -> void:
 	_text("WAVE %02d" % wave, 66, 24, CYAN, HORIZONTAL_ALIGNMENT_LEFT, 190)
 	_text("%d CREDITS" % credits, 42, 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_text("CORE %d%%" % int(core_hp), 83, 15, Color("#8bffbf"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	draw_rect(Rect2(380, 20, 65, 65), Color("#102a40"), true)
+	_text("♪", 48, 22, Color("#ffcf70") if audio_director.is_muted() else CYAN, HORIZONTAL_ALIGNMENT_CENTER, 445)
+	_text("OFF" if audio_director.is_muted() else "ON", 70, 9, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 445)
 	draw_rect(Rect2(455, 20, 65, 65), Color("#102a40"), true)
 	_text("Ⅱ", 66, 28, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_draw_path()
+	_draw_hazard()
 	for i in range(SLOTS.size()):
 		var occupied := false
 		for tower in towers:
@@ -684,6 +729,84 @@ func _draw_battle() -> void:
 		_menu_button(Rect2(80, 550, 380, 76), "RESTART RUN", Color("#bd83ff"))
 		_menu_button(Rect2(80, 645, 380, 76), "MAIN MENU", Color("#ff718f"))
 
+func _tick_hazard(delta: float) -> void:
+	if active_hazard.is_empty():
+		hazard_timer -= delta
+		if hazard_timer <= 0.0:
+			var distance := randf_range(_path_length() * 0.36, _path_length() * 0.78)
+			active_hazard = {"pos": _path_pos(distance), "kind": _map_index(), "radius": 112.0 if _map_index() == 4 else 94.0, "phase": "warning", "time": 1.55, "max_time": 1.55}
+			banner = "ENVIRONMENTAL ANOMALY // TAKE COVER"
+			banner_time = 1.55
+			_sfx("warning")
+		return
+	active_hazard.time = maxf(0.0, float(active_hazard.time) - delta)
+	if active_hazard.time > 0.0:
+		return
+	if active_hazard.phase == "warning":
+		_resolve_hazard()
+		active_hazard.phase = "impact"
+		active_hazard.time = 0.62
+	else:
+		active_hazard.clear()
+		hazard_timer = randf_range(12.0, 17.0)
+
+func _resolve_hazard() -> void:
+	var pos: Vector2 = active_hazard.pos
+	var radius: float = active_hazard.radius
+	var accent: Color = MAP_ACCENTS[int(active_hazard.kind)]
+	for enemy in enemies:
+		if enemy.dead or _path_pos(enemy.progress).distance_to(pos) > radius:
+			continue
+		match int(active_hazard.kind):
+			0:
+				enemy.hp -= 28.0
+				enemy.stun = maxf(enemy.stun, 0.38)
+			1:
+				enemy.hp -= 42.0
+			2:
+				enemy.slow = maxf(enemy.slow, 2.4)
+			3:
+				enemy.slow = maxf(enemy.slow, 2.8)
+			4:
+				enemy.hp -= 96.0
+		enemy.hit_flash = 0.2
+		if enemy.hp <= 0.0:
+			_kill_enemy(enemy)
+	if int(active_hazard.kind) == 1 or int(active_hazard.kind) == 3 or int(active_hazard.kind) == 4:
+		for tower in towers:
+			if tower.pos.distance_to(pos) <= radius:
+				tower.disabled = maxf(tower.disabled, 0.55 if int(active_hazard.kind) == 4 else 1.1)
+	_add_ring(pos, accent, 18.0, radius * 1.65, 0.62)
+	_add_effect(pos, accent, 46, 0.8)
+	_sfx("impact")
+	match int(active_hazard.kind):
+		0: banner = "NEXUS // ARC PULSE"
+		1: banner = "IRON DISTRICT // ORBITAL BOMBARDMENT"
+		2: banner = "VOID // GRAVITIC SURGE"
+		3: banner = "FROST // WHITEOUT FRONT"
+		4: banner = "ORBITAL CORE // SATELLITE STRIKE"
+	banner_time = 1.8
+
+func _draw_hazard() -> void:
+	if active_hazard.is_empty():
+		return
+	var pos: Vector2 = active_hazard.pos
+	var accent: Color = MAP_ACCENTS[int(active_hazard.kind)]
+	var ratio := clampf(float(active_hazard.time) / float(active_hazard.max_time), 0.0, 1.0)
+	if active_hazard.phase == "warning":
+		var pulse_radius := float(active_hazard.radius) * (0.72 + (1.0 - ratio) * 0.28)
+		draw_circle(pos, pulse_radius, Color(accent, 0.075))
+		draw_arc(pos, pulse_radius, 0.0, TAU, 56, Color(accent, 0.45 + (1.0 - ratio) * 0.45), 3.0)
+		draw_arc(pos, pulse_radius * 0.72, clock * 2.0, clock * 2.0 + 4.4, 40, Color("#ffffff", 0.5), 1.5)
+		_text("HAZARD LOCK", int(pos.y - pulse_radius - 10.0), 10, accent, HORIZONTAL_ALIGNMENT_CENTER, pos.x + 90.0)
+	else:
+		draw_circle(pos, float(active_hazard.radius), Color(accent, 0.20 * ratio))
+		draw_arc(pos, float(active_hazard.radius) * (1.0 + (1.0 - ratio) * 0.45), 0.0, TAU, 56, Color(accent, ratio), 4.0)
+
+func _sfx(kind: String) -> void:
+	if audio_director != null:
+		audio_director.play_sfx(kind)
+
 func _draw_path() -> void:
 	var path: Array = _map_path()
 	var accent: Color = MAP_ACCENTS[_map_index()]
@@ -710,6 +833,10 @@ func _draw_tower(tower: Dictionary, active: bool) -> void:
 	draw_circle(p, 24, Color(color, 0.08))
 	draw_circle(p, 17, Color("#102a40"))
 	draw_arc(p, 19, 0, TAU, 40, color, 2.0)
+	var reload_ratio := 1.0 - clampf(float(tower.cooldown) / maxf(0.01, float(tower.get("cooldown_max", tower.rate))), 0.0, 1.0)
+	draw_arc(p, 27.0, -PI / 2.0, -PI / 2.0 + TAU * reload_ratio, 40, Color(color, 0.72), 2.2)
+	var charge_glow := 0.12 + reload_ratio * 0.55
+	draw_circle(p, 7.0, Color(color, charge_glow))
 	var barrel := Vector2.RIGHT.rotated(tower.angle)
 	var recoil_offset := float(tower.get("recoil", 0.0)) / 0.14 * 5.0
 	var muzzle_pos := p + barrel * (22.0 - recoil_offset)
@@ -728,7 +855,16 @@ func _draw_tower(tower: Dictionary, active: bool) -> void:
 func _draw_enemy(enemy: Dictionary) -> void:
 	var p := _path_pos(enemy.progress)
 	var color: Color = enemy.color
+	if enemy.dead:
+		var death_ratio := 1.0 - clampf(float(enemy.get("death_time", 0.0)) / 0.38, 0.0, 1.0)
+		draw_arc(p, enemy.radius * (1.0 + death_ratio * 2.4), 0.0, TAU, 36, Color(color, 1.0 - death_ratio), 2.5)
+		draw_circle(p, enemy.radius * (1.0 - death_ratio) * 0.8, Color(color, (1.0 - death_ratio) * 0.24))
+		return
 	var pulse := 1.0 + sin(enemy.anim * 5.0) * 0.06
+	if enemy.attacking:
+		p += Vector2(sin(clock * 32.0) * 2.0, -absf(sin(clock * 18.0)) * 5.0)
+	elif enemy.stagger > 0.0:
+		p.x += sin(clock * 65.0) * 2.2
 	var radius: float = enemy.radius * pulse
 	if enemy.flying:
 		p.y -= 19.0 + sin(enemy.anim * 3.0) * 6.0
@@ -740,6 +876,10 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		var hit_alpha: float = clampf(enemy.hit_flash / 0.16, 0.0, 1.0)
 		draw_circle(p, radius * 1.55, Color(1.0, 0.94, 0.88, hit_alpha * 0.72))
 	var sprite_frame := int(floor(enemy.anim * 8.0)) % 4
+	if enemy.attacking:
+		sprite_frame = 2
+	elif enemy.stagger > 0.0:
+		sprite_frame = 3
 	if enemy.boss:
 		var boss_row: int = BOSS_ROWS.get(enemy.kind, 0)
 		var boss_size: float = radius * 3.25
@@ -761,6 +901,11 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		var enemy_row: int = ENEMY_ROWS.get(enemy.kind, 8)
 		var enemy_size: float = maxf(38.0, radius * 2.65)
 		draw_texture_rect_region(ENEMY_ATLAS, Rect2(p - Vector2(enemy_size, enemy_size) * 0.5, Vector2(enemy_size, enemy_size)), Rect2(sprite_frame * 96, enemy_row * 96, 96, 96), color)
+	if enemy.attacking:
+		draw_arc(p, radius * 1.9, clock * 5.0, clock * 5.0 + 3.8, 28, Color("#ff8b70", 0.82), 2.5)
+		draw_line(p + Vector2(-radius, -radius), p + Vector2(radius, radius), Color("#ffb08a", 0.65), 2.0)
+	if enemy.stagger > 0.0:
+		draw_arc(p, radius * 1.7, 0.0, TAU, 28, Color("#ffffff", 0.65), 1.4)
 	if enemy.shield:
 		draw_arc(p, radius * 1.65, clock * 0.5, clock * 0.5 + 4.8, 32, Color("#75baff"), 2.0)
 	if enemy.slow > 0.0:
