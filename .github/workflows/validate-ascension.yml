@@ -35,8 +35,20 @@ jobs:
           godot --headless --version
           test -f "$HOME/.local/share/godot/export_templates/4.3.stable/web_nothreads_release.zip"
 
-      - name: Import and parse project
-        run: godot --headless --editor --path . --quit
+      - name: Import, parse, and run the main scene
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path . --quit 2>&1 | tee /tmp/godot-import.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script|ERROR: Failed to' /tmp/godot-import.log; then
+            echo 'Godot import/parse validation reported script errors.' >&2
+            exit 1
+          fi
+          godot --headless --path . --quit-after 3 2>&1 | tee /tmp/godot-runtime.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script|ERROR: Failed to' /tmp/godot-runtime.log; then
+            echo 'Godot main-scene startup reported script errors.' >&2
+            exit 1
+          fi
 
       - name: Export Web validation build
         run: |
