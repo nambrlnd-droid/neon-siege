@@ -1211,7 +1211,7 @@ func _draw_tower_bar() -> void:
 		draw_rect(r, Color(data.color) if selected_tower == kind else Color("#29445c"), false, 2.0 if selected_tower == kind else 1.0)
 		draw_circle(Vector2(x + 32, 824), 9, Color(data.color))
 		draw_circle(Vector2(x + 32, 824), 3, WHITE)
-		_text_at(kind.substr(0, 5), x, 852, 9, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 64)
+		_text_at(kind, x, 852, 8, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 64)
 		_text_at("%d CR" % int(data.cost), x, 874, 9, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 64)
 
 func _draw_core(p: Vector2, scale: float) -> void:
@@ -1331,7 +1331,7 @@ func _fa(value: String) -> String:
 		"FRAGMENT": "پاره‌تن",
 		"OVERDRIVE": "شتاب",
 		"ORBITAL": "مداری",
-		"EMP": "پالس الکترومغناطیسی",
+		"EMP": "اختلال",
 		"STUN": "اختلال",
 		"STRIKE": "حمله",
 		"READY": "آماده",
