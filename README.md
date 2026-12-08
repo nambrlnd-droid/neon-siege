@@ -7,13 +7,14 @@ A mobile-first sci-fi tower defense game built with Godot 4.3 and exported to We
 The `feature/ascension-vertical-slice` branch begins the ASCENSION upgrade while preserving the published prototype on `main`.
 
 ### Implemented in this vertical-slice pass
-- Four entry modes: Campaign, Endless, Boss Rush, and Challenge (Challenge currently uses the standard wave director as a playable foundation).
+- Four modes: Campaign, Endless, Boss Rush, and Challenge (Challenge has reduced starting resources, a weaker core, earlier elite enemy introduction, and increased enemy durability).
 - Eight selectable defense towers with distinct damage, rate, range, projectile speed, and special effects.
 - Eight enemy archetypes with armor, stealth, flying, shield, and splitting traits.
 - Five boss identities with three health phases and boss-specific battlefield abilities.
 - Homing projectiles, impact particles, animated muzzle flashes, rotating turret barrels, enemy health bars, and a pulsing energy core.
 - Campaign progression target of 30 waves; Endless scaling has no wave cap.
 - Tower upgrades to MK II and MK III.
+- Local career records (best wave, cumulative eliminations, and runs played) saved between sessions.
 - Portrait touch controls and a pause overlay.
 
 ## Controls
