@@ -65,6 +65,10 @@ var core_flash := 0.0
 var selected_slot := -1
 var last_shot_angle := 0.0
 var next_visual_id := 1
+var emp_cooldown := 0.0
+var strike_cooldown := 0.0
+var overclock_cooldown := 0.0
+var overclock_time := 0.0
 var arena_viewport: SubViewport
 var arena_renderer: Node3D
 
@@ -106,6 +110,10 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _tick(delta: float) -> void:
+	emp_cooldown = maxf(0.0, emp_cooldown - delta)
+	strike_cooldown = maxf(0.0, strike_cooldown - delta)
+	overclock_cooldown = maxf(0.0, overclock_cooldown - delta)
+	overclock_time = maxf(0.0, overclock_time - delta)
 	if not spawn_queue.is_empty():
 		spawn_timer -= delta
 		if spawn_timer <= 0.0:
@@ -152,7 +160,8 @@ func _tick(delta: float) -> void:
 				enemy.attack_timer = 0.42
 				_sfx("warning")
 	for tower in towers:
-		tower.cooldown = maxf(0.0, tower.cooldown - delta)
+		var cooling_factor := 2.0 if overclock_time > 0.0 else 1.0
+		tower.cooldown = maxf(0.0, tower.cooldown - delta * cooling_factor)
 		tower.anim += delta
 		tower.muzzle = maxf(0.0, tower.muzzle - delta)
 		tower.recoil = maxf(0.0, float(tower.get("recoil", 0.0)) - delta)
@@ -161,7 +170,8 @@ func _tick(delta: float) -> void:
 			var target = _target_for(tower)
 			if target != null:
 				_fire(tower, target)
-				tower.cooldown = tower.rate / (1.0 + float(tower.level - 1) * 0.12)
+				var rate_boost := 1.75 if overclock_time > 0.0 else 1.0
+				tower.cooldown = tower.rate / (1.0 + float(tower.level - 1) * 0.12) / rate_boost
 				tower.cooldown_max = tower.cooldown
 	for shot in projectiles:
 		if shot.target.dead:
@@ -207,6 +217,64 @@ func _save_progress() -> void:
 	SAVES.save_data({"best_wave": best_wave, "total_kills": total_kills + kills, "runs_played": runs_played, "bosses_defeated": bosses_defeated})
 	total_kills += kills
 	kills = 0
+
+
+func _activate_ability(index: int) -> void:
+	match index:
+		0:
+			if emp_cooldown > 0.0:
+				return
+			for enemy in enemies:
+				if enemy.dead:
+					continue
+				enemy.stun = maxf(enemy.stun, 1.05 if enemy.boss else 2.25)
+				enemy.hit_flash = 0.16
+				_add_ring(_path_pos(enemy.progress), Color("#58eaff"), 8.0, 76.0, 0.62)
+			emp_cooldown = 24.0
+			banner = "EMP BURST // HOSTILES DISRUPTED"
+			banner_time = 2.0
+			_sfx("boss")
+		1:
+			if strike_cooldown > 0.0:
+				return
+			var anchor: Dictionary = {}
+			for enemy in enemies:
+				if not enemy.dead and (anchor.is_empty() or enemy.progress > anchor.progress):
+					anchor = enemy
+			if anchor.is_empty():
+				banner = "ORBITAL STRIKE // NO HOSTILE TARGET"
+				banner_time = 1.5
+				return
+			var center: Vector2 = _path_pos(anchor.progress)
+			var defeated: Array[Dictionary] = []
+			for enemy in enemies:
+				if enemy.dead or _path_pos(enemy.progress).distance_to(center) > 148.0:
+					continue
+				var damage := 245.0 if not enemy.boss else 190.0
+				damage *= (1.0 - float(enemy.armor)) * (0.72 if enemy.shield else 1.0)
+				enemy.hp -= damage
+				enemy.hit_flash = 0.22
+				enemy.stagger = maxf(enemy.stagger, 0.24)
+				if enemy.hp <= 0.0:
+					defeated.append(enemy)
+			for enemy in defeated:
+				_kill_enemy(enemy)
+			_add_ring(center, Color("#ffb36b"), 18.0, 210.0, 0.95)
+			_add_effect(center, Color("#ffb36b"), 48, 0.9)
+			strike_cooldown = 30.0
+			banner = "ORBITAL STRIKE // IMPACT CONFIRMED"
+			banner_time = 2.0
+			_sfx("impact")
+		2:
+			if overclock_cooldown > 0.0:
+				return
+			overclock_time = 8.0
+			overclock_cooldown = 34.0
+			for tower in towers:
+				_add_ring(tower.pos, tower.color, 8.0, 54.0, 0.55)
+			banner = "OVERDRIVE // WEAPON SYSTEMS AT 175%"
+			banner_time = 2.0
+			_sfx("wave")
 
 func _damage_core(amount: float) -> void:
 	core_hp = maxf(0.0, core_hp - amount)
@@ -475,7 +543,8 @@ func _add_ring(pos: Vector2, color: Color, start_radius: float, end_radius: floa
 	if effects.size() >= MAX_EFFECTS:
 		_recycle_effect(effects.pop_front())
 	var ring := _take_effect()
-	ring.merge({"pos": pos, "color": color, "time": duration, "max_time": duration, "ring": true, "start_radius": start_radius, "end_radius": end_radius})
+	ring.merge({"visual_id": next_visual_id, "pos": pos, "color": color, "time": duration, "max_time": duration, "ring": true, "start_radius": start_radius, "end_radius": end_radius})
+	next_visual_id += 1
 	effects.append(ring)
 
 func _add_effect(pos: Vector2, color: Color, amount: int, duration: float) -> void:
@@ -668,8 +737,17 @@ func _tap(raw: Vector2) -> void:
 	if Rect2(80, 902, 380, 48).has_point(p):
 		_start_wave()
 		return
-	if Rect2(360, 738, 160, 48).has_point(p):
+	if Rect2(345, 690, 175, 38).has_point(p):
 		_upgrade_selected()
+		return
+	if Rect2(18, 738, 160, 48).has_point(p):
+		_activate_ability(0)
+		return
+	if Rect2(190, 738, 160, 48).has_point(p):
+		_activate_ability(1)
+		return
+	if Rect2(362, 738, 160, 48).has_point(p):
+		_activate_ability(2)
 		return
 	var world_p: Vector2 = arena_renderer.call("screen_to_game", p)
 	for i in range(towers.size()):
@@ -778,16 +856,17 @@ func _draw_battle() -> void:
 		else:
 			_text_at("SPEED", button_rect.position.x, 77, 8, WHITE, HORIZONTAL_ALIGNMENT_CENTER, button_rect.size.x)
 	if banner_time > 0.0:
-		draw_rect(Rect2(74, 746, 392, 34), Color("#071426", 0.88))
-		draw_rect(Rect2(74, 746, 392, 34), Color(MAP_ACCENTS[_map_index()], 0.35), false, 1.0)
-		_text_at(banner, 82, 768, 11, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 376)
+		draw_rect(Rect2(18, 692, 312, 34), Color("#071426", 0.92))
+		draw_rect(Rect2(18, 692, 312, 34), Color(MAP_ACCENTS[_map_index()], 0.38), false, 1.0)
+		_text_at(banner, 22, 714, 9, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 304)
+	if selected_slot >= 0 and selected_slot < towers.size():
+		var selected: Dictionary = towers[selected_slot]
+		_menu_button(Rect2(345, 690, 175, 38), "UPGRADE  %d CR" % (125 * int(selected.level)), GOLD)
+	_draw_ability_bar()
 	draw_rect(Rect2(0, 792, 540, 168), Color("#071426", 0.98))
 	draw_line(Vector2(0, 792), Vector2(540, 792), Color("#34536e"), 1.0)
 	_draw_tower_bar()
 	_menu_button(Rect2(80, 902, 380, 48), "DEPLOY NEXT WAVE", Color("#8bffbf"))
-	if selected_slot >= 0 and selected_slot < towers.size():
-		var selected: Dictionary = towers[selected_slot]
-		_menu_button(Rect2(345, 742, 175, 42), "UPGRADE  %d CR" % (125 * int(selected.level)), GOLD)
 	if paused:
 		draw_rect(Rect2(0, 0, 540, 960), Color(0.01, 0.025, 0.06, 0.84))
 		draw_rect(Rect2(48, 340, 444, 350), Color("#0a1a2c", 0.98))
@@ -1098,6 +1177,23 @@ func _draw_projectile(shot: Dictionary) -> void:
 			draw_line(tail, p, Color(color, 0.5), 3.0, true)
 			draw_circle(p, 4.0, color)
 			draw_circle(p, 1.5, WHITE)
+
+func _draw_ability_bar() -> void:
+	var abilities := [
+		{"x": 18.0, "name": "EMP", "cooldown": emp_cooldown, "color": Color("#58eaff"), "detail": "STUN"},
+		{"x": 190.0, "name": "ORBITAL", "cooldown": strike_cooldown, "color": Color("#ffb36b"), "detail": "STRIKE"},
+		{"x": 362.0, "name": "OVERDRIVE", "cooldown": overclock_cooldown, "color": Color("#bd83ff"), "detail": "8 SEC"}
+	]
+	for ability in abilities:
+		var x := float(ability.x)
+		var ready := float(ability.cooldown) <= 0.0
+		var tint: Color = ability.color if ready else Color("#52677b")
+		var rect := Rect2(x, 738, 160, 48)
+		draw_rect(rect, Color("#0c1e32", 0.98))
+		draw_rect(rect, Color(tint, 0.72 if ready else 0.35), false, 1.5)
+		_text_at(str(ability.name), x + 7.0, 758, 11, tint, HORIZONTAL_ALIGNMENT_LEFT, 92)
+		_text_at(str(ability.detail), x + 7.0, 776, 8, Color("#a6bacd"), HORIZONTAL_ALIGNMENT_LEFT, 92)
+		_text_at("READY" if ready else "%ds" % ceili(float(ability.cooldown)), x + 96.0, 768, 12, WHITE if ready else Color("#9aabba"), HORIZONTAL_ALIGNMENT_RIGHT, 56)
 
 func _draw_tower_bar() -> void:
 	for i in range(TOWER_ORDER.size()):
