@@ -684,7 +684,7 @@ func _tap(raw: Vector2) -> void:
 
 func _draw() -> void:
 	if arena_viewport != null:
-		draw_texture(arena_viewport.get_texture(), Rect2(Vector2.ZERO, DESIGN))
+		draw_texture_rect(arena_viewport.get_texture(), Rect2(Vector2.ZERO, DESIGN), false)
 	if state == "menu":
 		_draw_menu()
 	elif state == "battle":
@@ -792,7 +792,7 @@ func _draw_battle() -> void:
 		draw_rect(Rect2(0, 0, 540, 960), Color(0.01, 0.025, 0.06, 0.84))
 		draw_rect(Rect2(48, 340, 444, 350), Color("#0a1a2c", 0.98))
 		draw_rect(Rect2(48, 340, 444, 350), Color("#32e6ff", 0.45), false, 2.0)
-		_text("SYSTEM PAUSED", 0, 404, 30, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
+		_text("SYSTEM PAUSED", 404, 30, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
 		_menu_button(Rect2(80, 455, 380, 76), "RESUME", Color("#8bffbf"))
 		_menu_button(Rect2(80, 550, 380, 76), "RESTART RUN", Color("#bd83ff"))
 		_menu_button(Rect2(80, 645, 380, 45), "MAIN MENU", Color("#ff718f"))
