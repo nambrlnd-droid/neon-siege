@@ -825,15 +825,21 @@ func _draw_background() -> void:
 				draw_arc(Vector2(270, 390), 110.0 + float(i) * 34.0, orbit, orbit + 1.8, 48, Color(accent, 0.10), 1.5)
 
 func _draw_menu() -> void:
-	_text("NEXUS DEFENSE NETWORK", 48, 15, Color("#819bb5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-	_text("NEON", 142, 62, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
-	_text("SIEGE", 207, 62, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
-	_text("ASCENSION // DEFEND THE LAST LIGHT", 465, 15, Color("#a9c5d9"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-	_menu_button(Rect2(45, 500, 215, 74), "CAMPAIGN", CYAN)
-	_menu_button(Rect2(280, 500, 215, 74), "ENDLESS", Color("#8bffbf"))
-	_menu_button(Rect2(45, 590, 215, 74), "BOSS RUSH", Color("#ff718f"))
-	_menu_button(Rect2(280, 590, 215, 74), "CHALLENGE", Color("#bd83ff"))
-	_text("TACTICAL DEFENSE SYSTEM  //  WEB EDITION", 825, 13, Color("#718ba5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	# Premium command screen: the live 3D core remains visible behind the interface.
+	draw_rect(Rect2(14, 24, 512, 438), Color("#061326", 0.62))
+	draw_rect(Rect2(14, 24, 512, 438), Color("#32e6ff", 0.22), false, 1.2)
+	draw_line(Vector2(34, 86), Vector2(506, 86), Color("#32e6ff", 0.48), 1.0)
+	_text("فرماندهی شبکه دفاعی", 61, 17, Color("#a9c5d9"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_text("NEON SIEGE", 166, 54, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_text("صعود | دفاع از آخرین هسته", 211, 17, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_text("چهار مسیر عملیاتی؛ یک مأموریت: بقا", 444, 14, Color("#c4d7e8"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_menu_button(Rect2(35, 500, 225, 76), "آغاز پویش داستانی", CYAN)
+	_menu_button(Rect2(280, 500, 225, 76), "بقای بی‌پایان", Color("#8bffbf"))
+	_menu_button(Rect2(35, 590, 225, 76), "یورش غول‌ها", Color("#ff718f"))
+	_menu_button(Rect2(280, 590, 225, 76), "چالش تاکتیکی", Color("#bd83ff"))
+	draw_rect(Rect2(35, 698, 470, 1), Color("#52708a", 0.42))
+	_text("نسخه وب | میدان نبرد سه‌بعدی", 744, 12, Color("#91a9c1"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_text("برای تجربه بهتر، حالت تمام‌صفحه را فعال کنید", 838, 11, Color("#718ba5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 
 func _draw_battle() -> void:
 	draw_rect(Rect2(0, 0, 540, 116), Color("#071426", 0.94))
@@ -1228,13 +1234,132 @@ func _draw_result() -> void:
 	_menu_button(Rect2(80, 690, 380, 86), "RETURN TO COMMAND", CYAN)
 
 func _menu_button(rect: Rect2, label: String, color: Color) -> void:
-	draw_rect(rect, Color("#0b1c30", 0.92))
-	draw_rect(rect, Color(color, 0.13))
-	draw_rect(rect, color, false, 1.8)
-	_text_at(label, rect.position.x, rect.position.y + rect.size.y * 0.62, 16, WHITE, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
+	draw_rect(rect, Color("#07182b", 0.97))
+	draw_rect(Rect2(rect.position.x, rect.position.y, 4.0, rect.size.y), color)
+	draw_rect(Rect2(rect.position.x + 5.0, rect.position.y + 1.0, rect.size.x - 6.0, rect.size.y - 2.0), Color(color, 0.075))
+	draw_rect(rect, Color(color, 0.82), false, 1.5)
+	draw_circle(Vector2(rect.position.x + rect.size.x - 16.0, rect.position.y + 15.0), 3.0, color)
+	_text_at(label, rect.position.x + 7.0, rect.position.y + rect.size.y * 0.62, 15, WHITE, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 14.0)
+
+func _fa(value: String) -> String:
+	var output := value
+	var translations := {
+		"NEXUS DEFENSE NETWORK": "فرماندهی شبکه دفاعی",
+		"ASCENSION // DEFEND THE LAST LIGHT": "صعود // دفاع از آخرین روشنایی",
+		"TACTICAL DEFENSE SYSTEM  //  WEB EDITION": "سامانه دفاع تاکتیکی // نسخه وب",
+		"MISSION COMPLETE": "مأموریت با موفقیت انجام شد",
+		"CORE BREACHED": "هسته مرکزی سقوط کرد",
+		"RETURN TO COMMAND": "بازگشت به فرماندهی",
+		"PERFECT DEFENSE BONUS ACTIVE": "پاداش دفاع بی‌نقص فعال است",
+		"PERFECT DEFENSE  //  +55 BONUS CREDITS": "دفاع بی‌نقص // ۵۵ اعتبار پاداش",
+		"EMP BURST // HOSTILES DISRUPTED": "موج الکترومغناطیسی // دشمنان مختل شدند",
+		"ORBITAL STRIKE // NO HOSTILE TARGET": "حمله مداری // هدفی یافت نشد",
+		"ORBITAL STRIKE // IMPACT CONFIRMED": "حمله مداری // اصابت تأیید شد",
+		"OVERDRIVE // WEAPON SYSTEMS AT 175%": "شتاب سامانه‌ها // قدرت آتش ۱۷۵٪",
+		"ENVIRONMENTAL ANOMALY // TAKE COVER": "ناهنجاری محیطی // پناه بگیرید",
+		"WARNING // ELITE HOSTILE": "هشدار // دشمن ویژه",
+		"WARNING // CHARGING": "هشدار // در حال شارژ",
+		"HAZARD LOCK": "قفل خطر",
+		"INSUFFICIENT CREDITS": "اعتبار کافی نیست",
+		"DEPLOY NEXT WAVE": "آغاز موج بعدی",
+		"SYSTEM PAUSED": "بازی متوقف شد",
+		"RESTART RUN": "شروع دوباره نبرد",
+		"RESUME": "ادامه بازی",
+		"MAIN MENU": "منوی اصلی",
+		"RETURN TO COMMAND": "بازگشت به فرماندهی",
+		"PERFECT DEFENSE": "دفاع بی‌نقص",
+		"SECTOR CLEARED": "بخش پاک‌سازی شد",
+		"INCOMING WAVE": "موج ورودی",
+		"BOSS INBOUND": "غول در راه است",
+		"BOSS DETECTED": "غول شناسایی شد",
+		"THREAT NEUTRALIZED": "تهدید نابود شد",
+		"THREAT CLASS": "رده تهدید",
+		"PHASE": "فاز",
+		"ASCENDED": "تکامل‌یافته",
+		"WARNING": "هشدار",
+		"CHARGING": "در حال شارژ",
+		"MATRIX CHARGE": "شارژ ماتریس",
+		"IMPACT WARNING": "هشدار برخورد",
+		"JAM FIELD CHARGING": "میدان اخلال در حال شارژ",
+		"FREEZE WARNING": "هشدار انجماد",
+		"REALITY BREACH IMMINENT": "شکاف واقعیت در آستانه گشایش",
+		"SPAWN MATRIX": "ماتریس تکثیر",
+		"SHOCKWAVE": "موج ضربه‌ای",
+		"SIGNAL JAM": "اختلال سیگنال",
+		"FREEZE PULSE": "تپش انجماد",
+		"REALITY BREACH": "شکاف واقعیت",
+		"ARC PULSE": "تپش قوسی",
+		"ORBITAL BOMBARDMENT": "بمباران مداری",
+		"GRAVITIC SURGE": "موج گرانشی",
+		"WHITEOUT FRONT": "توفان سفید",
+		"SATELLITE STRIKE": "حمله ماهواره‌ای",
+		"BEST DEFENSE": "بهترین دفاع",
+		"CAREER RUNS": "تعداد نبردها",
+		"TOTAL ELIMINATIONS": "مجموع نابودی‌ها",
+		"RUN ELIMINATIONS": "نابودی‌های این نبرد",
+		"DEFEND THE LAST LIGHT": "از آخرین روشنایی دفاع کن",
+		"NEXUS CITY": "شهر نکسوس",
+		"IRON DISTRICT": "منطقه آهن",
+		"VOID WASTELAND": "برهوت خلأ",
+		"FROST SECTOR": "بخش یخبندان",
+		"ORBITAL CORE": "هسته مداری",
+		"BOSS RUSH": "یورش غول‌ها",
+		"CAMPAIGN": "پویش داستانی",
+		"ENDLESS": "بقای بی‌پایان",
+		"CHALLENGE": "چالش تاکتیکی",
+		"PULSE": "پالس",
+		"CRYO": "سرما",
+		"PLASMA": "پلاسما",
+		"RAIL": "ریل",
+		"TESLA": "تسلا",
+		"ARTILLERY": "توپخانه",
+		"SINGULARITY": "تکینگی",
+		"DRONE": "پهپاد",
+		"HARVESTER": "دروگر",
+		"IRON_DEVOURER": "بلعنده آهن",
+		"NULL_EMPRESS": "ملکه خلأ",
+		"FROST_COLOSSUS": "غول یخی",
+		"VOID_TITAN": "تایتان خلأ",
+		"RUNNER": "شتاب‌گر",
+		"CRAWLER": "خزنده",
+		"BRUTE": "سنگین‌وزن",
+		"PHANTOM": "شبح",
+		"WRAITH": "روح سرگردان",
+		"LEECH": "مکنده",
+		"SPLITTER": "شکافنده",
+		"SHIELDBEARER": "سپر‌دار",
+		"FRAGMENT": "پاره‌تن",
+		"OVERDRIVE": "شتاب",
+		"ORBITAL": "مداری",
+		"EMP": "پالس الکترومغناطیسی",
+		"STUN": "اختلال",
+		"STRIKE": "حمله",
+		"READY": "آماده",
+		"PAUSE": "مکث",
+		"AUDIO": "صدا",
+		"SPEED": "سرعت",
+		"CORE": "هسته",
+		"WAVE": "موج",
+		"CR": "اعتبار",
+		"MK.": "سطح ",
+		"ELITE HOSTILE": "دشمن ویژه",
+		"HOSTILES": "دشمنان",
+		"HOSTILE": "دشمن",
+		"DEFENSE": "دفاع",
+		"COMMAND": "فرماندهی",
+		"MENU": "منو"
+	}
+	for source in translations.keys():
+		output = output.replace(str(source), str(translations[source]))
+	if output.begins_with("M") and output.length() <= 3 and output.substr(1).is_valid_int():
+		output = "سطح " + output.substr(1)
+	var persian_digits := ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"]
+	for digit in range(10):
+		output = output.replace(str(digit), persian_digits[digit])
+	return output
 
 func _text(value: String, y: float, size: int, color: Color, align: HorizontalAlignment, width: float) -> void:
-	draw_string(ThemeDB.fallback_font, Vector2(0, y), value, align, width, size, color)
+	draw_string(ThemeDB.fallback_font, Vector2(0, y), _fa(value), align, width, size, color)
 
 func _text_at(value: String, x: float, y: float, size: int, color: Color, align: HorizontalAlignment, width: float) -> void:
-	draw_string(ThemeDB.fallback_font, Vector2(x, y), value, align, width, size, color)
+	draw_string(ThemeDB.fallback_font, Vector2(x, y), _fa(value), align, width, size, color)
