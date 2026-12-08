@@ -85,6 +85,9 @@ func _build_world() -> void:
 	env.ambient_light_color = Color("#7696c5")
 	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	env.glow_intensity = 0.48
+	env.glow_bloom = 0.08
 	world.environment = env
 	add_child(world)
 	environment = world
@@ -97,8 +100,8 @@ func _build_world() -> void:
 	add_child(key_light)
 
 	camera = Camera3D.new()
-	camera.position = Vector3(0.0, 27.0, 23.0)
-	camera.fov = 52.0
+	camera.position = Vector3(0.0, 27.0, 14.0)
+	camera.fov = 44.0
 	camera.near = 0.1
 	camera.far = 120.0
 	camera.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
@@ -240,7 +243,8 @@ func _sync_towers() -> void:
 		var glow: MeshInstance3D = turret.get_node("Muzzle")
 		glow.visible = float(tower.get("muzzle", 0.0)) > 0.0
 		var range_ring: MeshInstance3D = node.get_node("RangeRing")
-		range_ring.visible = int(game.get("selected_slot")) >= 0 and towers[int(game.get("selected_slot"))] == tower
+		var selected_index := int(game.get("selected_slot"))
+		range_ring.visible = selected_index >= 0 and selected_index < towers.size() and towers[selected_index] == tower
 	for uid in tower_nodes.keys():
 		if not live_ids.has(uid):
 			tower_nodes[uid].queue_free()
