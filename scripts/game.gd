@@ -156,7 +156,7 @@ func _tick(delta: float) -> void:
 			continue
 		shot.time -= delta
 		var target_pos: Vector2 = _path_pos(shot.target.progress)
-		var direction := (target_pos - shot.pos).normalized()
+		var direction: Vector2 = (target_pos - shot.pos).normalized()
 		shot.pos += direction * shot.speed * delta
 		if shot.pos.distance_to(target_pos) <= maxf(12.0, shot.speed * delta):
 			_hit_target(shot)
@@ -274,7 +274,7 @@ func _fire(tower: Dictionary, target: Dictionary) -> void:
 	var speed: float = tower.projectile_speed
 	var travel := maxf(0.08, tower.pos.distance_to(target_pos) / speed)
 	var projectile := _take_projectile()
-	projectile.assign({
+	projectile.merge({
 		"pos": tower.pos + Vector2.RIGHT.rotated(tower.angle) * 16.0,
 		"target": target, "damage": tower.damage * (1.0 + float(tower.level - 1) * 0.35),
 		"color": color, "speed": speed, "time": travel + 0.4,
@@ -459,7 +459,7 @@ func _add_ring(pos: Vector2, color: Color, start_radius: float, end_radius: floa
 	if effects.size() >= MAX_EFFECTS:
 		_recycle_effect(effects.pop_front())
 	var ring := _take_effect()
-	ring.assign({"pos": pos, "color": color, "time": duration, "max_time": duration, "ring": true, "start_radius": start_radius, "end_radius": end_radius})
+	ring.merge({"pos": pos, "color": color, "time": duration, "max_time": duration, "ring": true, "start_radius": start_radius, "end_radius": end_radius})
 	effects.append(ring)
 
 func _add_effect(pos: Vector2, color: Color, amount: int, duration: float) -> void:
@@ -469,7 +469,7 @@ func _add_effect(pos: Vector2, color: Color, amount: int, duration: float) -> vo
 		var angle := randf() * TAU
 		var speed := randf_range(28.0, 145.0)
 		var particle := _take_effect()
-		particle.assign({"pos": pos, "velocity": Vector2.RIGHT.rotated(angle) * speed, "color": color, "time": duration * randf_range(0.55, 1.0), "max_time": duration, "size": randf_range(1.5, 4.0)})
+		particle.merge({"pos": pos, "velocity": Vector2.RIGHT.rotated(angle) * speed, "color": color, "time": duration * randf_range(0.55, 1.0), "max_time": duration, "size": randf_range(1.5, 4.0)})
 		effects.append(particle)
 
 func _take_effect() -> Dictionary:
@@ -590,7 +590,7 @@ func _upgrade_selected() -> void:
 	var tower: Dictionary = towers[selected_slot]
 	if tower.level >= 3:
 		return
-	var cost := 125 * tower.level
+	var cost: int = 125 * int(tower.level)
 	if credits < cost:
 		banner = "INSUFFICIENT CREDITS"
 		banner_time = 1.5
