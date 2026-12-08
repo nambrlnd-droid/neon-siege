@@ -13,7 +13,7 @@ The current ASCENSION branch is a playable-mechanics vertical slice, not the fin
 | Campaign | 30 waves, boss every 5 waves, five region chapters | 30-wave progression and five boss identities are wired; region-specific maps/story missions remain planned |
 | Endless | No wave cap, escalating enemy composition and durability | Uncapped wave director and HP/speed scaling are implemented |
 | Boss Rush | Five bosses in sequence | Five-boss sequence is implemented |
-| Challenge | Scenario modifiers, restricted resources and special objectives | Entry mode exists; dedicated challenge modifiers/objectives remain planned |
+| Challenge | Scenario modifiers, restricted resources and special objectives | Hard-mode modifiers and a 15-wave completion target are implemented; bespoke mission objectives remain planned |
 
 ## Tower roster
 
@@ -28,7 +28,7 @@ Eight towers are represented in the data catalog:
 - Singularity: gravity-themed area damage and slow.
 - Drone: fast autonomous targeting and stealth detection.
 
-Towers have three upgrade ranks. The current upgrade path improves damage, range and fire rate. Branch-specific upgrades (e.g. Overload vs Chain Plasma) remain a future progression feature.
+Towers have three upgrade ranks. The current upgrade path improves damage, range and fire rate. Branch-specific upgrades (e.g. Overload vs Chain Plasma) remain a future progression feature. Career records are persisted locally using a ConfigFile in the browser/user data directory.
 
 ## Enemy roster
 
