@@ -1,6 +1,7 @@
 extends Control
 
 const DESIGN := Vector2(540, 960)
+const MAX_EFFECTS := 360
 const MAP_PATHS := [
 	[Vector2(270, 142), Vector2(270, 258), Vector2(128, 360), Vector2(128, 510), Vector2(410, 615), Vector2(410, 755)],
 	[Vector2(270, 142), Vector2(270, 250), Vector2(405, 350), Vector2(405, 500), Vector2(140, 610), Vector2(140, 755)],
@@ -444,10 +445,14 @@ func _boss_special(enemy: Dictionary) -> void:
 	banner_time = 2.0
 
 func _add_ring(pos: Vector2, color: Color, start_radius: float, end_radius: float, duration: float) -> void:
+	if effects.size() >= MAX_EFFECTS:
+		effects.pop_front()
 	effects.append({"pos": pos, "color": color, "time": duration, "max_time": duration, "ring": true, "start_radius": start_radius, "end_radius": end_radius})
 
 func _add_effect(pos: Vector2, color: Color, amount: int, duration: float) -> void:
 	for i in range(amount):
+		if effects.size() >= MAX_EFFECTS:
+			effects.pop_front()
 		var angle := randf() * TAU
 		var speed := randf_range(28.0, 145.0)
 		effects.append({"pos": pos, "velocity": Vector2.RIGHT.rotated(angle) * speed, "color": color, "time": duration * randf_range(0.55, 1.0), "max_time": duration, "size": randf_range(1.5, 4.0)})
@@ -751,6 +756,8 @@ func _draw_battle() -> void:
 		_menu_button(Rect2(80, 645, 380, 76), "MAIN MENU", Color("#ff718f"))
 
 func _tick_hazard(delta: float) -> void:
+	if not wave_running and enemies.is_empty():
+		return
 	if active_hazard.is_empty():
 		hazard_timer -= delta
 		if hazard_timer <= 0.0:
