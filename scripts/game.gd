@@ -1,27 +1,42 @@
 extends Control
 
 const DESIGN := Vector2(540, 960)
-const PATH := [Vector2(270, 150), Vector2(270, 290), Vector2(120, 390), Vector2(120, 540), Vector2(410, 650), Vector2(410, 760)]
-const SLOTS := [Vector2(105, 270), Vector2(425, 300), Vector2(75, 475), Vector2(455, 520), Vector2(255, 610), Vector2(105, 700), Vector2(455, 700)]
-const COLORS := {"PULSE": Color("#00dfff"), "CRYO": Color("#78dfff"), "PLASMA": Color("#a35cff")}
-const COSTS := {"PULSE": 100, "CRYO": 150, "PLASMA": 180}
+const PATH := [Vector2(270, 142), Vector2(270, 258), Vector2(128, 360), Vector2(128, 510), Vector2(410, 615), Vector2(410, 755)]
+const SLOTS := [Vector2(100, 245), Vector2(430, 260), Vector2(65, 430), Vector2(205, 555), Vector2(475, 545), Vector2(300, 690), Vector2(105, 700), Vector2(485, 690)]
+const TOWER_ORDER := ["PULSE", "CRYO", "PLASMA", "RAIL", "TESLA", "ARTILLERY", "SINGULARITY", "DRONE"]
+const CATALOG = preload("res://scripts/data/catalog.gd")
+const BG := Color("#050a16")
+const PANEL := Color("#0b192b")
+const CYAN := Color("#32e6ff")
+const WHITE := Color("#eaf8ff")
+const GOLD := Color("#ffcf70")
 
 var state := "menu"
+var mode := "CAMPAIGN"
 var paused := false
-var credits := 260
+var credits := 420
 var core_hp := 100.0
 var wave := 0
 var wave_running := false
-var selected := "PULSE"
+var selected_tower := "PULSE"
+var selected_unit: Dictionary = {}
 var towers: Array[Dictionary] = []
 var enemies: Array[Dictionary] = []
-var shots: Array[Dictionary] = []
-var spawn_left := 0
+var projectiles: Array[Dictionary] = []
+var effects: Array[Dictionary] = []
+var spawn_queue: Array[String] = []
 var spawn_timer := 0.0
 var clock := 0.0
 var kills := 0
+var best_wave := 0
 var banner := "DEFEND THE LAST LIGHT"
 var banner_time := 3.0
+var boss_intro := 0.0
+var boss_name := ""
+var speed_scale := 1.0
+var core_flash := 0.0
+var selected_slot := -1
+var last_shot_angle := 0.0
 
 func _ready() -> void:
 	get_viewport().content_scale_size = Vector2i(540, 960)
@@ -31,54 +46,78 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	clock += delta
 	banner_time = maxf(0.0, banner_time - delta)
+	boss_intro = maxf(0.0, boss_intro - delta)
+	core_flash = maxf(0.0, core_flash - delta)
 	if state == "battle" and not paused:
-		_tick(delta)
+		_tick(delta * speed_scale)
+	for effect in effects:
+		effect.time -= delta
+	effects = effects.filter(func(e): return e.time > 0.0)
 	queue_redraw()
 
 func _tick(delta: float) -> void:
-	if spawn_left > 0:
+	if not spawn_queue.is_empty():
 		spawn_timer -= delta
 		if spawn_timer <= 0.0:
-			_spawn_enemy()
-			spawn_left -= 1
-			spawn_timer = maxf(0.45, 1.1 - wave * 0.04)
+			_spawn_enemy(spawn_queue.pop_front())
+			spawn_timer = maxf(0.30, 0.86 - float(wave) * 0.012)
 	for enemy in enemies:
-		if enemy.hp <= 0.0:
+		if enemy.dead:
 			continue
-		enemy.progress += enemy.speed * delta * (0.55 if enemy.slow > 0.0 else 1.0)
+		enemy.anim += delta
 		enemy.slow = maxf(0.0, enemy.slow - delta)
+		enemy.stun = maxf(0.0, enemy.stun - delta)
+		var move_factor := 0.0 if enemy.stun > 0.0 else (0.55 if enemy.slow > 0.0 else 1.0)
+		if enemy.boss:
+			_update_boss_phase(enemy)
+			enemy.special -= delta
+			if enemy.special <= 0.0:
+				_boss_special(enemy)
+				enemy.special = maxf(3.2, 7.0 - float(enemy.phase) * 0.8)
+		enemy.progress += enemy.speed * move_factor * delta
 		if enemy.progress >= _path_length():
-			core_hp -= enemy.damage
-			enemy.hp = 0.0
+			_damage_core(enemy.damage)
+			enemy.dead = true
 	for tower in towers:
-		tower.cooldown -= delta
+		tower.cooldown = maxf(0.0, tower.cooldown - delta)
+		tower.anim += delta
 		if tower.cooldown <= 0.0:
 			var target = _target_for(tower)
 			if target != null:
-				shots.append({"from": tower.pos, "target": target, "damage": tower.damage, "color": tower.color, "ttl": 0.18})
-				tower.cooldown = tower.rate
-	for shot in shots:
-		shot.ttl -= delta
-		if shot.ttl <= 0.0 and shot.target.hp > 0.0:
-			shot.target.hp -= shot.damage
-			if shot.color == COLORS.CRYO:
-				shot.target.slow = 1.2
-			if shot.target.hp <= 0.0:
-				credits += shot.target.reward
-				kills += 1
-	enemies = enemies.filter(func(e): return e.hp > 0.0)
-	shots = shots.filter(func(s): return s.ttl > 0.0)
+				_fire(tower, target)
+				tower.cooldown = tower.rate / (1.0 + float(tower.level - 1) * 0.12)
+	for shot in projectiles:
+		if shot.target.dead or not is_instance_valid(shot.target):
+			shot.time = 0.0
+			continue
+		shot.time -= delta
+		var target_pos: Vector2 = _path_pos(shot.target.progress)
+		var direction := (target_pos - shot.pos).normalized()
+		shot.pos += direction * shot.speed * delta
+		if shot.pos.distance_to(target_pos) <= maxf(12.0, shot.speed * delta):
+			_hit_target(shot)
+			shot.time = 0.0
+	projectiles = projectiles.filter(func(s): return s.time > 0.0)
+	enemies = enemies.filter(func(e): return not e.dead)
 	if core_hp <= 0.0:
 		state = "game_over"
 		paused = false
-	elif wave_running and spawn_left == 0 and enemies.is_empty():
+		best_wave = maxi(best_wave, wave)
+	elif wave_running and spawn_queue.is_empty() and enemies.is_empty():
 		wave_running = false
-		if wave >= 10:
+		credits += 70 + wave * 12
+		banner = "SECTOR CLEARED  +%d CREDITS" % (70 + wave * 12)
+		banner_time = 2.5
+		if mode == "CAMPAIGN" and wave >= 30:
 			state = "victory"
-		else:
-			credits += 65 + wave * 8
-			banner = "WAVE CLEARED  +%d CREDITS" % (65 + wave * 8)
-			banner_time = 2.5
+		elif mode == "BOSS_RUSH" and wave >= 5:
+			state = "victory"
+		best_wave = maxi(best_wave, wave)
+
+func _damage_core(amount: float) -> void:
+	core_hp = maxf(0.0, core_hp - amount)
+	core_flash = 0.65
+	_add_effect(Vector2(410, 755), Color("#ff496f"), 18, 0.65)
 
 func _path_length() -> float:
 	var total := 0.0
@@ -95,67 +134,249 @@ func _path_pos(distance: float) -> Vector2:
 		d -= segment_length
 	return PATH[-1]
 
-func _spawn_enemy() -> void:
-	var boss := wave == 10
-	var hp := 35.0 + wave * 12.0
-	var speed := 72.0 + wave * 2.5
+func _spawn_enemy(kind: String) -> void:
+	var data: Dictionary = CATALOG.BOSSES[kind] if CATALOG.BOSSES.has(kind) else CATALOG.ENEMIES[kind]
+	var scale_hp := 1.0 + maxf(0.0, float(wave - 1)) * (0.045 if mode == "ENDLESS" else 0.018)
+	var hp: float = float(data.hp) * scale_hp
+	var boss := CATALOG.BOSSES.has(kind)
+	enemies.append({
+		"kind": kind, "progress": 0.0, "hp": hp, "max_hp": hp,
+		"speed": float(data.speed) * (1.0 + maxf(0.0, float(wave - 1)) * 0.004),
+		"reward": int(data.reward), "damage": float(data.damage),
+		"radius": float(data.radius), "color": Color(data.color),
+		"armor": float(data.get("armor", 0.0)), "slow": 0.0, "stun": 0.0,
+		"boss": boss, "phase": 1, "special": 5.0, "anim": randf() * 5.0,
+		"dead": false, "stealth": bool(data.get("stealth", false)),
+		"flying": bool(data.get("flying", false)), "split": bool(data.get("split", false)),
+		"shield": bool(data.get("shield", false)), "split_done": false
+	})
 	if boss:
-		hp = 1150.0
-		speed = 42.0
-	enemies.append({"progress": 0.0, "hp": hp, "max_hp": hp, "speed": speed, "reward": 18 + wave * 2, "damage": 24.0 if boss else 8.0, "slow": 0.0, "boss": boss})
+		boss_name = kind
+		boss_intro = 2.8
+		banner = "BOSS DETECTED  //  " + kind.replace("_", " ")
+		banner_time = 3.0
 
 func _target_for(tower: Dictionary):
 	var best = null
 	var furthest := -1.0
 	for enemy in enemies:
-		if enemy.hp <= 0.0:
+		if enemy.dead:
+			continue
+		if enemy.stealth and tower.kind != "DRONE" and tower.kind != "TESLA":
 			continue
 		if tower.pos.distance_to(_path_pos(enemy.progress)) <= tower.range and enemy.progress > furthest:
 			best = enemy
 			furthest = enemy.progress
 	return best
 
-func _start() -> void:
+func _fire(tower: Dictionary, target: Dictionary) -> void:
+	var target_pos := _path_pos(target.progress)
+	tower.angle = tower.pos.angle_to_point(target_pos)
+	var color: Color = tower.color
+	_add_effect(tower.pos + Vector2.RIGHT.rotated(tower.angle) * 16.0, color, 9, 0.22)
+	var speed: float = tower.projectile_speed
+	var travel := maxf(0.08, tower.pos.distance_to(target_pos) / speed)
+	projectiles.append({
+		"pos": tower.pos + Vector2.RIGHT.rotated(tower.angle) * 16.0,
+		"target": target, "damage": tower.damage * (1.0 + float(tower.level - 1) * 0.35),
+		"color": color, "speed": speed, "time": travel + 0.4,
+		"splash": tower.splash, "slow": tower.slow, "chain": tower.chain,
+		"pierce": tower.pierce, "kind": tower.kind
+	})
+	tower.muzzle = 0.12
+
+func _hit_target(shot: Dictionary) -> void:
+	var target: Dictionary = shot.target
+	var damage: float = shot.damage * (1.0 - float(target.armor))
+	if target.shield:
+		damage *= 0.72
+	target.hp -= damage
+	if shot.slow > 0.0:
+		target.slow = maxf(target.slow, shot.slow)
+	if shot.kind == "TESLA":
+		target.stun = maxf(target.stun, 0.18)
+	if shot.splash > 0.0:
+		var center := _path_pos(target.progress)
+		for other in enemies:
+			if other == target or other.dead:
+				continue
+			if center.distance_to(_path_pos(other.progress)) <= shot.splash:
+				other.hp -= damage * 0.48
+				if shot.slow > 0.0:
+					other.slow = maxf(other.slow, shot.slow * 0.55)
+	_add_effect(_path_pos(target.progress), shot.color, 13, 0.35)
+	if target.hp <= 0.0:
+		_kill_enemy(target)
+
+func _kill_enemy(enemy: Dictionary) -> void:
+	if enemy.dead:
+		return
+	enemy.dead = true
+	credits += enemy.reward
+	kills += 1
+	_add_effect(_path_pos(enemy.progress), enemy.color, 22 if enemy.boss else 12, 0.65)
+	if enemy.split and not enemy.split_done:
+		enemy.split_done = true
+		for i in range(2):
+			var child := enemy.duplicate(true)
+			child.kind = "FRAGMENT"
+			child.boss = false
+			child.hp = 34.0
+			child.max_hp = 34.0
+			child.speed = enemy.speed * 1.25
+			child.radius = 7.0
+			child.reward = 7
+			child.progress = enemy.progress
+			child.dead = false
+			child.split = false
+			enemies.append(child)
+
+func _update_boss_phase(enemy: Dictionary) -> void:
+	var ratio: float = enemy.hp / enemy.max_hp
+	var phase := 1 if ratio > 0.66 else (2 if ratio > 0.32 else 3)
+	if phase > enemy.phase:
+		enemy.phase = phase
+		enemy.speed *= 1.18
+		_add_effect(_path_pos(enemy.progress), Color("#ff496f"), 48, 1.0)
+		banner = "BOSS PHASE %d  //  %s" % [phase, enemy.kind.replace("_", " ")]
+		banner_time = 2.5
+
+func _boss_special(enemy: Dictionary) -> void:
+	var pos := _path_pos(enemy.progress)
+	match enemy.kind:
+		"HARVESTER":
+			for other in enemies:
+				if not other.boss and other != enemy:
+					other.hp = minf(other.max_hp, other.hp + 24.0)
+			_add_effect(pos, Color("#ff5c83"), 34, 0.9)
+			banner = "HARVESTER // SPAWN MATRIX"
+		"IRON_DEVOURER":
+			for tower in towers:
+				if tower.pos.distance_to(pos) < 175.0:
+					tower.disabled = 1.8
+			_add_effect(pos, Color("#ff9b55"), 38, 1.0)
+			banner = "IRON DEVOURER // SHOCKWAVE"
+		"NULL_EMPRESS":
+			for tower in towers:
+				if tower.pos.distance_to(pos) < 190.0:
+					tower.disabled = 1.25
+			_add_effect(pos, Color("#c18aff"), 42, 1.0)
+			banner = "NULL EMPRESS // SIGNAL JAM"
+		"FROST_COLOSSUS":
+			for tower in towers:
+				tower.disabled = maxf(float(tower.disabled), 0.8)
+			_add_effect(pos, Color("#7be8ff"), 42, 1.1)
+			banner = "FROST COLOSSUS // FREEZE PULSE"
+		_:
+			_damage_core(7.0)
+			for tower in towers:
+				tower.disabled = maxf(float(tower.disabled), 1.0)
+			_add_effect(pos, Color("#ff496f"), 54, 1.2)
+			banner = "VOID TITAN // REALITY BREACH"
+	banner_time = 2.0
+
+func _add_effect(pos: Vector2, color: Color, amount: int, duration: float) -> void:
+	for i in range(amount):
+		var angle := randf() * TAU
+		var speed := randf_range(28.0, 145.0)
+		effects.append({"pos": pos, "velocity": Vector2.RIGHT.rotated(angle) * speed, "color": color, "time": duration * randf_range(0.55, 1.0), "max_time": duration, "size": randf_range(1.5, 4.0)})
+
+func _start_game(selected_mode: String) -> void:
+	mode = selected_mode
 	state = "battle"
 	paused = false
-	credits = 260
+	credits = 420
 	core_hp = 100.0
 	wave = 0
 	kills = 0
 	towers.clear()
 	enemies.clear()
-	shots.clear()
-	spawn_left = 0
+	projectiles.clear()
+	effects.clear()
+	spawn_queue.clear()
 	wave_running = false
 	_build(SLOTS[0], "PULSE", true)
-	_build(SLOTS[3], "PULSE", true)
-	banner = "BUILD YOUR DEFENSES"
+	_build(SLOTS[4], "CRYO", true)
+	banner = mode.replace("_", " ") + " // DEFEND THE CORE"
 	banner_time = 3.0
 
 func _build(pos: Vector2, kind: String, free := false) -> void:
 	for tower in towers:
 		if tower.pos.distance_to(pos) < 8.0:
 			return
-	var cost: int = COSTS[kind]
-	if not free and credits < cost:
-		banner = "NOT ENOUGH CREDITS"
+	var data: Dictionary = CATALOG.TOWERS[kind]
+	if not free and credits < int(data.cost):
+		banner = "INSUFFICIENT CREDITS"
 		banner_time = 1.5
 		return
 	if not free:
-		credits -= cost
-	var damage := 13.0 if kind == "PULSE" else (7.0 if kind == "CRYO" else 35.0)
-	var rate := 0.62 if kind == "PULSE" else (0.85 if kind == "CRYO" else 1.25)
-	var radius := 155.0 if kind == "PULSE" else (145.0 if kind == "CRYO" else 175.0)
-	towers.append({"pos": pos, "kind": kind, "damage": damage, "rate": rate, "range": radius, "cooldown": 0.2, "color": COLORS[kind]})
+		credits -= int(data.cost)
+	towers.append({
+		"pos": pos, "kind": kind, "damage": float(data.damage),
+		"rate": float(data.rate), "range": float(data.range),
+		"cooldown": 0.25, "color": Color(data.color),
+		"projectile_speed": float(data.projectile_speed),
+		"splash": float(data.get("splash", 0.0)), "slow": float(data.get("slow", 0.0)),
+		"chain": int(data.get("chain", 0)), "pierce": int(data.get("pierce", 0)),
+		"level": 1, "anim": 0.0, "angle": -PI / 2.0, "muzzle": 0.0, "disabled": 0.0
+	})
 
 func _start_wave() -> void:
-	if spawn_left > 0 or not enemies.is_empty() or wave >= 10:
+	if wave_running or not spawn_queue.is_empty() or not enemies.is_empty():
+		return
+	if mode == "CAMPAIGN" and wave >= 30:
+		return
+	if mode == "BOSS_RUSH" and wave >= 5:
 		return
 	wave += 1
 	wave_running = true
-	spawn_left = 1 if wave == 10 else 5 + wave * 2
-	spawn_timer = 0.2
-	banner = "BOSS INBOUND" if wave == 10 else "INCOMING WAVE %02d" % wave
+	spawn_queue = _make_wave(wave)
+	spawn_timer = 0.15
+	banner = "BOSS INBOUND" if _is_boss_wave(wave) else "INCOMING WAVE %02d" % wave
+	banner_time = 2.0
+
+func _is_boss_wave(number: int) -> bool:
+	return number % 5 == 0
+
+func _make_wave(number: int) -> Array[String]:
+	var result: Array[String] = []
+	if mode == "BOSS_RUSH":
+		result.append(CATALOG.BOSS_NAMES[number - 1])
+		return result
+	var count := 5 + number * 2 if mode != "ENDLESS" else 7 + number * 2
+	var pool := ["RUNNER", "CRAWLER"]
+	if number >= 3: pool.append("BRUTE")
+	if number >= 5: pool.append("PHANTOM")
+	if number >= 7: pool.append("WRAITH")
+	if number >= 9: pool.append("LEECH")
+	if number >= 11: pool.append("SPLITTER")
+	if number >= 13: pool.append("SHIELDBEARER")
+	for i in range(count):
+		result.append(pool[randi_range(0, pool.size() - 1)])
+	if _is_boss_wave(number):
+		var boss_index := mini(int(number / 5) - 1, CATALOG.BOSS_NAMES.size() - 1)
+		if boss_index >= 0:
+			result.append(CATALOG.BOSS_NAMES[boss_index])
+	return result
+
+func _upgrade_selected() -> void:
+	if selected_slot < 0 or selected_slot >= towers.size():
+		return
+	var tower: Dictionary = towers[selected_slot]
+	if tower.level >= 3:
+		return
+	var cost := 125 * tower.level
+	if credits < cost:
+		banner = "INSUFFICIENT CREDITS"
+		banner_time = 1.5
+		return
+	credits -= cost
+	tower.level += 1
+	tower.damage *= 1.42
+	tower.range += 18.0
+	tower.rate *= 0.91
+	_add_effect(tower.pos, tower.color, 26, 0.6)
+	banner = "%s // UPGRADED TO MK.%d" % [tower.kind, tower.level]
 	banner_time = 2.0
 
 func _input(event: InputEvent) -> void:
@@ -169,117 +390,224 @@ func _tap(raw: Vector2) -> void:
 	var scale_factor := minf(size.x / DESIGN.x, size.y / DESIGN.y)
 	var offset := (size - DESIGN * scale_factor) * 0.5
 	var p := (raw - offset) / scale_factor
-	if state == "menu" or state == "victory" or state == "game_over":
-		if Rect2(80, 640, 380, 100).has_point(p):
-			_start()
+	if state == "menu":
+		if Rect2(45, 500, 215, 74).has_point(p): _start_game("CAMPAIGN")
+		elif Rect2(280, 500, 215, 74).has_point(p): _start_game("ENDLESS")
+		elif Rect2(45, 590, 215, 74).has_point(p): _start_game("BOSS_RUSH")
+		elif Rect2(280, 590, 215, 74).has_point(p): _start_game("CHALLENGE")
 		return
-	if Rect2(455, 25, 65, 65).has_point(p):
+	if state == "victory" or state == "game_over":
+		if Rect2(80, 690, 380, 86).has_point(p): state = "menu"
+		return
+	if Rect2(455, 20, 65, 65).has_point(p):
 		paused = not paused
 		return
 	if paused:
-		if Rect2(80, 455, 380, 80).has_point(p):
-			paused = false
-		elif Rect2(80, 555, 380, 80).has_point(p):
-			_start()
+		if Rect2(80, 455, 380, 76).has_point(p): paused = false
+		elif Rect2(80, 550, 380, 76).has_point(p): _start_game(mode)
+		elif Rect2(80, 645, 380, 76).has_point(p): state = "menu"
 		return
-	if p.y >= 800.0 and p.y < 895.0:
-		selected = "PULSE" if p.x < 180.0 else ("CRYO" if p.x < 355.0 else "PLASMA")
+	if p.y >= 795.0 and p.y < 900.0:
+		var index := clampi(int(p.x / 67.5), 0, TOWER_ORDER.size() - 1)
+		selected_tower = TOWER_ORDER[index]
+		selected_slot = -1
 		return
-	if Rect2(80, 900, 380, 55).has_point(p):
+	if Rect2(80, 902, 380, 48).has_point(p):
 		_start_wave()
 		return
-	for slot in SLOTS:
-		if p.distance_to(slot) <= 36.0:
-			_build(slot, selected)
+	if Rect2(360, 738, 160, 48).has_point(p):
+		_upgrade_selected()
+		return
+	for i in range(towers.size()):
+		if p.distance_to(towers[i].pos) <= 27.0:
+			selected_slot = i
+			return
+	for i in range(SLOTS.size()):
+		if p.distance_to(SLOTS[i]) <= 31.0:
+			_build(SLOTS[i], selected_tower)
+			selected_slot = -1
 			return
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, DESIGN), Color("#050914"))
-	for y in range(0, 960, 48):
-		draw_line(Vector2(0, y), Vector2(540, y), Color(0.0, 0.35, 0.48, 0.18))
-	for x in range(0, 540, 48):
-		draw_line(Vector2(x, 0), Vector2(x, 960), Color(0.0, 0.35, 0.48, 0.18))
-	for i in range(22):
-		var p := Vector2(fposmod(i * 97.0 + clock * 7.0, 540.0), fposmod(i * 151.0 + clock * 9.0, 960.0))
-		draw_circle(p, 1.5, Color(0.0, 0.85, 1.0, 0.35))
+	draw_rect(Rect2(Vector2.ZERO, DESIGN), BG)
+	_draw_background()
 	if state == "menu":
-		_text("NEXUS DEFENSE SYSTEM", 80, 16, Color("#8199b5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-		_text("NEON", 260, 72, Color("#e7f7ff"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-		_text("SIEGE", 335, 72, Color("#00dfff"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-		_core(Vector2(270, 500))
-		_button(Rect2(80, 640, 380, 100), "START", Color("#00dfff"))
-		_text("TOWER DEFENSE  •  MOBILE WEB", 800, 14, Color("#8199b5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+		_draw_menu()
 	elif state == "battle":
 		_draw_battle()
 	elif state == "victory" or state == "game_over":
-		_text("MISSION COMPLETE" if state == "victory" else "CORE BREACHED", 340, 34, Color("#00ffa3") if state == "victory" else Color("#ff416d"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-		_core(Vector2(270, 475))
-		_text("WAVES %d / 10     HOSTILES %d" % [wave, kills], 590, 18, Color("#e7f7ff"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-		_button(Rect2(80, 640, 380, 100), "PLAY AGAIN", Color("#00dfff"))
+		_draw_result()
+	if boss_intro > 0.0:
+		var alpha := minf(1.0, boss_intro)
+		draw_rect(Rect2(0, 320, 540, 180), Color(0.025, 0.015, 0.06, 0.72 * alpha))
+		_text("THREAT CLASS // " + boss_name.replace("_", " "), 395, 23, Color("#ff6a8e"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+
+func _draw_background() -> void:
+	for y in range(0, 960, 48):
+		draw_line(Vector2(0, y), Vector2(540, y), Color(0.10, 0.35, 0.52, 0.11), 1.0)
+	for x in range(0, 540, 48):
+		draw_line(Vector2(x, 0), Vector2(x, 960), Color(0.10, 0.35, 0.52, 0.11), 1.0)
+	for i in range(24):
+		var px := fposmod(float(i * 97) + clock * (5.0 + float(i % 3)), 540.0)
+		var py := fposmod(float(i * 151) + clock * (7.0 + float(i % 4)), 960.0)
+		draw_circle(Vector2(px, py), 1.2 + float(i % 2), Color(0.12, 0.8, 1.0, 0.24))
+	for i in range(6):
+		var x := float(i) * 108.0 + 12.0
+		var h := 70.0 + float((i * 43) % 95)
+		draw_rect(Rect2(x, 105.0 - h, 68.0, h), Color("#0a1a2c"))
+		for wy in range(0, int(h) - 10, 18):
+			draw_rect(Rect2(x + 9.0, 105.0 - h + float(wy), 4, 4), Color(0.1, 0.75, 0.9, 0.28))
+
+func _draw_menu() -> void:
+	_text("NEXUS DEFENSE NETWORK", 48, 15, Color("#819bb5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_text("NEON", 142, 62, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_text("SIEGE", 207, 62, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_draw_core(Vector2(270, 355), 1.0)
+	_text("ASCENSION // DEFEND THE LAST LIGHT", 465, 15, Color("#a9c5d9"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_menu_button(Rect2(45, 500, 215, 74), "CAMPAIGN", CYAN)
+	_menu_button(Rect2(280, 500, 215, 74), "ENDLESS", Color("#8bffbf"))
+	_menu_button(Rect2(45, 590, 215, 74), "BOSS RUSH", Color("#ff718f"))
+	_menu_button(Rect2(280, 590, 215, 74), "CHALLENGE", Color("#bd83ff"))
+	_text("TACTICAL DEFENSE SYSTEM  //  WEB EDITION", 825, 13, Color("#718ba5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 
 func _draw_battle() -> void:
-	draw_rect(Rect2(0, 0, 540, 120), Color("#081426"))
-	_text("WAVE %02d" % wave, 48, 22, Color("#00dfff"), HORIZONTAL_ALIGNMENT_LEFT, 160)
-	_text("CREDITS  %d" % credits, 48, 22, Color("#ffc857"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-	_text("CORE  %d%%" % int(maxf(0.0, core_hp)), 88, 16, Color("#00ffa3"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-	draw_rect(Rect2(458, 28, 54, 54), Color("#122c42"), true)
-	_text("Ⅱ", 67, 28, Color("#00dfff"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-	for i in range(PATH.size() - 1):
-		draw_line(PATH[i], PATH[i + 1], Color("#12344a"), 34.0, true)
-		draw_line(PATH[i], PATH[i + 1], Color("#00dfff"), 2.0, true)
-	for slot in SLOTS:
+	draw_rect(Rect2(0, 0, 540, 112), Color("#081629"))
+	_text("SECTOR 01  //  %s" % mode.replace("_", " "), 30, 13, Color("#819bb5"), HORIZONTAL_ALIGNMENT_LEFT, 300)
+	_text("WAVE %02d" % wave, 66, 24, CYAN, HORIZONTAL_ALIGNMENT_LEFT, 190)
+	_text("%d CREDITS" % credits, 42, 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_text("CORE %d%%" % int(core_hp), 83, 15, Color("#8bffbf"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	draw_rect(Rect2(455, 20, 65, 65), Color("#102a40"), true)
+	_text("Ⅱ", 66, 28, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_draw_path()
+	for i in range(SLOTS.size()):
 		var occupied := false
 		for tower in towers:
-			if tower.pos.distance_to(slot) < 5.0:
-				occupied = true
+			if tower.pos.distance_to(SLOTS[i]) < 5.0: occupied = true
 		if not occupied:
-			draw_circle(slot, 28, Color(0.0, 0.85, 1.0, 0.08))
-			draw_arc(slot, 28, 0, TAU, 32, Color("#00dfff"), 2.0)
-	for tower in towers:
-		draw_circle(tower.pos, 20, Color(0.0, 0.85, 1.0, 0.12))
-		draw_circle(tower.pos, 12, tower.color)
-		draw_arc(tower.pos, 18, 0, TAU, 32, Color("#e7f7ff"), 2.0)
+			draw_circle(SLOTS[i], 24, Color(0.08, 0.8, 1.0, 0.045))
+			draw_arc(SLOTS[i], 24, 0, TAU, 32, Color(0.16, 0.8, 1.0, 0.38), 1.5)
+			draw_line(SLOTS[i] + Vector2(-5, 0), SLOTS[i] + Vector2(5, 0), Color(0.2, 0.8, 1.0, 0.35), 1.0)
+			draw_line(SLOTS[i] + Vector2(0, -5), SLOTS[i] + Vector2(0, 5), Color(0.2, 0.8, 1.0, 0.35), 1.0)
+	for i in range(towers.size()):
+		_draw_tower(towers[i], i == selected_slot)
 	for enemy in enemies:
-		var p := _path_pos(enemy.progress)
-		var c := Color("#ff416d") if enemy.boss else Color("#ff8a4c")
-		draw_circle(p, 15 if enemy.boss else 10, c)
-		draw_rect(Rect2(p.x - 18, p.y - 25, 36, 4), Color("#44202b"))
-		draw_rect(Rect2(p.x - 18, p.y - 25, 36.0 * enemy.hp / enemy.max_hp, 4), Color("#00ffa3"))
-	for shot in shots:
-		if shot.target.hp > 0.0:
-			draw_line(shot.from, _path_pos(shot.target.progress), shot.color, 3.0)
-	_core(Vector2(410, 760))
-	draw_rect(Rect2(0, 790, 540, 170), Color("#081426"))
-	_card(Rect2(20, 810, 155, 78), "PULSE", 100, COLORS.PULSE)
-	_card(Rect2(192, 810, 155, 78), "CRYO", 150, COLORS.CRYO)
-	_card(Rect2(365, 810, 155, 78), "PLASMA", 180, COLORS.PLASMA)
-	_button(Rect2(80, 900, 380, 48), "START WAVE", Color("#00ffa3"))
+		_draw_enemy(enemy)
+	for shot in projectiles:
+		draw_line(shot.pos, shot.pos - Vector2.RIGHT.rotated(shot.pos.angle_to_point(_path_pos(shot.target.progress))) * 12.0, shot.color, 3.0)
+		draw_circle(shot.pos, 4.0, WHITE)
+	for effect in effects:
+		var ratio: float = effect.time / effect.max_time
+		draw_circle(effect.pos + effect.velocity * (1.0 - ratio) * 0.12, effect.size * ratio, Color(effect.color, ratio))
+	_draw_core(Vector2(410, 755), 0.82)
+	draw_rect(Rect2(0, 790, 540, 170), Color("#081629"))
+	_draw_tower_bar()
+	_menu_button(Rect2(80, 902, 380, 48), "DEPLOY NEXT WAVE", Color("#8bffbf"))
+	if selected_slot >= 0 and selected_slot < towers.size():
+		var selected: Dictionary = towers[selected_slot]
+		_menu_button(Rect2(360, 738, 160, 43), "UPGRADE  %d C" % (125 * selected.level), GOLD)
 	if banner_time > 0.0:
-		_text(banner, 775, 14, Color("#e7f7ff"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+		_text(banner, 774, 14, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
 	if paused:
-		draw_rect(Rect2(0, 0, 540, 960), Color(0.0, 0.02, 0.06, 0.82))
-		_text("SYSTEM PAUSED", 370, 34, Color("#00dfff"), HORIZONTAL_ALIGNMENT_CENTER, 540)
-		_button(Rect2(80, 455, 380, 80), "RESUME", Color("#00ffa3"))
-		_button(Rect2(80, 555, 380, 80), "RESTART", Color("#a35cff"))
+		draw_rect(Rect2(0, 0, 540, 960), Color(0.01, 0.025, 0.06, 0.88))
+		_text("SYSTEM PAUSED", 375, 32, CYAN, HORIZONTAL_ALIGNMENT_CENTER, 540)
+		_menu_button(Rect2(80, 455, 380, 76), "RESUME", Color("#8bffbf"))
+		_menu_button(Rect2(80, 550, 380, 76), "RESTART RUN", Color("#bd83ff"))
+		_menu_button(Rect2(80, 645, 380, 76), "MAIN MENU", Color("#ff718f"))
 
-func _card(r: Rect2, label: String, cost: int, color: Color) -> void:
-	draw_rect(r, Color("#10243a"))
-	draw_rect(r, color if selected == label else Color("#29445c"), false, 2.0)
-	draw_circle(Vector2(r.position.x + 24, r.position.y + 25), 8, color)
-	_text(label, r.position.y + 30, 14, Color("#e7f7ff"), HORIZONTAL_ALIGNMENT_CENTER, r.position.x + r.size.x)
-	_text("%d C" % cost, r.position.y + 58, 12, Color("#ffc857"), HORIZONTAL_ALIGNMENT_CENTER, r.position.x + r.size.x)
+func _draw_path() -> void:
+	for i in range(PATH.size() - 1):
+		draw_line(PATH[i] + Vector2(0, 5), PATH[i + 1] + Vector2(0, 5), Color(0.0, 0.0, 0.0, 0.45), 42.0, true)
+		draw_line(PATH[i], PATH[i + 1], Color("#132b42"), 36.0, true)
+		draw_line(PATH[i], PATH[i + 1], Color(0.08, 0.72, 0.88, 0.18), 28.0, true)
+		draw_line(PATH[i], PATH[i + 1], Color("#1a5066"), 2.0, true)
+	for i in range(0, 14):
+		var d := fposmod(clock * 38.0 + float(i) * (_path_length() / 14.0), _path_length())
+		draw_circle(_path_pos(d), 2.0, Color(0.28, 0.85, 1.0, 0.55))
 
-func _core(p: Vector2) -> void:
-	draw_circle(p, 54.0 + sin(clock * 3.0) * 3.0, Color(0.0, 0.8, 1.0, 0.08))
-	draw_arc(p, 40, clock * 0.4, clock * 0.4 + 4.8, 48, Color("#00dfff"), 3.0)
-	draw_arc(p, 30, -clock * 0.6, -clock * 0.6 + 4.2, 48, Color("#a35cff"), 2.0)
-	draw_circle(p, 18, Color("#00dfff"))
-	draw_circle(p, 7, Color("#e7f7ff"))
+func _draw_tower(tower: Dictionary, active: bool) -> void:
+	var p: Vector2 = tower.pos
+	var color: Color = tower.color
+	if active:
+		draw_arc(p, tower.range, 0, TAU, 72, Color(color, 0.22), 1.2)
+	draw_circle(p, 24, Color(color, 0.08))
+	draw_circle(p, 17, Color("#102a40"))
+	draw_arc(p, 19, 0, TAU, 40, color, 2.0)
+	var barrel := Vector2.RIGHT.rotated(tower.angle)
+	draw_line(p, p + barrel * 19.0, color, 7.0, true)
+	draw_circle(p, 8, color)
+	draw_circle(p, 3, WHITE)
+	if tower.muzzle > 0.0:
+		draw_circle(p + barrel * 22.0, 8.0 * tower.muzzle / 0.12, Color(color, 0.8))
+		tower.muzzle = maxf(0.0, tower.muzzle - 0.016)
+	if tower.disabled > 0.0:
+		draw_arc(p, 25, 0, TAU, 32, Color("#ff496f"), 3.0)
+		tower.disabled = maxf(0.0, tower.disabled - 0.016)
+	_text("M%d" % tower.level, p.y + 34, 10, WHITE, HORIZONTAL_ALIGNMENT_CENTER, p.x + 24)
 
-func _button(r: Rect2, label: String, color: Color) -> void:
-	draw_rect(r, Color(color.r, color.g, color.b, 0.12))
-	draw_rect(r, color, false, 2.0)
-	_text(label, r.position.y + r.size.y * 0.62, 22, Color("#e7f7ff"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+func _draw_enemy(enemy: Dictionary) -> void:
+	var p := _path_pos(enemy.progress)
+	var color: Color = enemy.color
+	var pulse := 1.0 + sin(enemy.anim * 5.0) * 0.08
+	var radius: float = enemy.radius * pulse
+	if enemy.flying:
+		p.y -= 18.0 + sin(enemy.anim * 3.0) * 5.0
+	if enemy.stealth:
+		color.a = 0.48 + absf(sin(clock * 2.0)) * 0.28
+	draw_circle(p, radius * 1.8, Color(color, 0.10))
+	if enemy.boss:
+		for i in range(8):
+			var a := clock * 0.45 + float(i) * TAU / 8.0
+			draw_line(p + Vector2.RIGHT.rotated(a) * radius, p + Vector2.RIGHT.rotated(a) * radius * 1.65, color, 4.0)
+		draw_arc(p, radius * 1.45, clock, clock + 5.0, 48, color, 2.5)
+	draw_circle(p, radius, color)
+	draw_circle(p + Vector2(-radius * 0.25, -radius * 0.2), radius * 0.28, Color("#f6fbff"))
+	draw_circle(p + Vector2(radius * 0.28, -radius * 0.2), radius * 0.22, Color("#07101d"))
+	if enemy.shield:
+		draw_arc(p, radius * 1.55, clock * 0.5, clock * 0.5 + 4.8, 32, Color("#75baff"), 2.0)
+	if enemy.slow > 0.0:
+		draw_arc(p, radius * 1.75, 0, TAU, 32, Color("#9beaff"), 2.0)
+	var bar_width := 56.0 if enemy.boss else radius * 2.8
+	var bar_y := p.y - radius - 13.0
+	draw_rect(Rect2(p.x - bar_width / 2.0, bar_y, bar_width, 5), Color("#401e35"))
+	draw_rect(Rect2(p.x - bar_width / 2.0, bar_y, bar_width * clampf(enemy.hp / enemy.max_hp, 0.0, 1.0), 5), Color("#ff6589") if enemy.boss else Color("#8bffbf"))
+	if enemy.boss:
+		_text(enemy.kind.replace("_", " "), int(bar_y - 8), 11, Color("#ff9cb4"), HORIZONTAL_ALIGNMENT_CENTER, p.x + 80)
 
-func _text(value: String, y: float, size: int, color: Color, align, width: float) -> void:
+func _draw_tower_bar() -> void:
+	for i in range(TOWER_ORDER.size()):
+		var kind: String = TOWER_ORDER[i]
+		var data: Dictionary = CATALOG.TOWERS[kind]
+		var x := float(i) * 67.5 + 2.0
+		var r := Rect2(x, 804, 64, 82)
+		draw_rect(r, Color("#10243a"))
+		draw_rect(r, Color(data.color) if selected_tower == kind else Color("#29445c"), false, 2.0)
+		draw_circle(Vector2(x + 32, 829), 10, Color(data.color))
+		_text(kind.substr(0, 5), 858, 10, WHITE, HORIZONTAL_ALIGNMENT_CENTER, x + 64)
+		_text(str(data.cost), 879, 10, GOLD, HORIZONTAL_ALIGNMENT_CENTER, x + 64)
+
+func _draw_core(p: Vector2, scale: float) -> void:
+	var pulse := 1.0 + sin(clock * 3.0) * 0.06
+	draw_circle(p, 60.0 * scale * pulse, Color(0.0, 0.75, 1.0, 0.07))
+	draw_arc(p, 45.0 * scale, clock * 0.4, clock * 0.4 + 4.8, 64, CYAN, 3.0)
+	draw_arc(p, 34.0 * scale, -clock * 0.6, -clock * 0.6 + 4.2, 64, Color("#bd83ff"), 2.0)
+	draw_arc(p, 25.0 * scale, clock * 0.8, clock * 0.8 + 4.5, 48, Color("#8bffbf"), 2.0)
+	draw_circle(p, 18.0 * scale, Color("#168cb0") if core_flash <= 0.0 else Color("#ff496f"))
+	draw_circle(p, 8.0 * scale, WHITE)
+	for i in range(4):
+		var a := clock * 0.7 + float(i) * PI / 2.0
+		draw_circle(p + Vector2.RIGHT.rotated(a) * 54.0 * scale, 3.5, Color("#8befff"))
+
+func _draw_result() -> void:
+	_text("MISSION COMPLETE" if state == "victory" else "CORE BREACHED", 330, 34, Color("#8bffbf") if state == "victory" else Color("#ff496f"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_draw_core(Vector2(270, 465), 1.15)
+	_text("WAVE %d  //  HOSTILES %d" % [wave, kills], 580, 19, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_text("BEST DEFENSE  //  WAVE %d" % best_wave, 620, 14, Color("#91a9c1"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_menu_button(Rect2(80, 690, 380, 86), "RETURN TO COMMAND", CYAN)
+
+func _menu_button(rect: Rect2, label: String, color: Color) -> void:
+	draw_rect(rect, Color(color, 0.10))
+	draw_rect(rect, color, false, 2.0)
+	_text(label, rect.position.y + rect.size.y * 0.62, 17, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
+
+func _text(value: String, y: float, size: int, color: Color, align: HorizontalAlignment, width: float) -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(0, y), value, align, width, size, color)
