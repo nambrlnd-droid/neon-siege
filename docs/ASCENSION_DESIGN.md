@@ -80,7 +80,7 @@ Planned region set:
 4. FROST SECTOR — frozen research installations.
 5. ORBITAL CORE — orbital structures and space-facing platforms.
 
-The current branch still uses one procedural path. Separate map scenes, route variants, terrain hazards, air lanes and interactive map events are not yet implemented.
+Five route layouts and sector treatments are selected by campaign chapter (six-wave chapters), by Endless rotation, and by Boss Rush encounter. Full authored map scenes, terrain hazards, air lanes, destructible cover and interactive map events remain planned.
 
 ## Technical architecture
 
