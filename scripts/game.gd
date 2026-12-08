@@ -53,7 +53,6 @@ var speed_scale := 1.0
 var core_flash := 0.0
 var selected_slot := -1
 var last_shot_angle := 0.0
-var sprite_textures: Dictionary = {}
 
 func _ready() -> void:
 	get_viewport().content_scale_size = Vector2i(540, 960)
@@ -61,7 +60,6 @@ func _ready() -> void:
 	best_wave = int(career.get("best_wave", 0))
 	total_kills = int(career.get("total_kills", 0))
 	runs_played = int(career.get("runs_played", 0))
-	_load_sprite_assets()
 	set_process(true)
 	set_process_input(true)
 
@@ -654,7 +652,7 @@ func _draw_tower(tower: Dictionary, active: bool) -> void:
 		draw_arc(p, 25, 0, TAU, 32, Color("#ff496f"), 3.0)
 	var tower_row: int = TOWER_ORDER.find(tower.kind)
 	var tower_frame := int(floor(tower.anim * 7.0)) % 4
-	draw_texture_rect_region(TOWER_ATLAS, Rect2(p - Vector2(31, 31), Vector2(62, 62)), Rect2(tower_frame * 96, tower_row * 96, 96, 96), false)
+	draw_texture_rect_region(TOWER_ATLAS, Rect2(p - Vector2(31, 31), Vector2(62, 62)), Rect2(tower_frame * 96, tower_row * 96, 96, 96), color)
 	_text("M%d" % tower.level, p.y + 34, 10, WHITE, HORIZONTAL_ALIGNMENT_CENTER, p.x + 24)
 
 func _draw_enemy(enemy: Dictionary) -> void:
@@ -672,11 +670,11 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if enemy.boss:
 		var boss_row: int = BOSS_ROWS.get(enemy.kind, 0)
 		var boss_size: float = radius * 3.25
-		draw_texture_rect_region(BOSS_ATLAS, Rect2(p - Vector2(boss_size, boss_size) * 0.5, Vector2(boss_size, boss_size)), Rect2(sprite_frame * 128, boss_row * 128, 128, 128), false, color)
+		draw_texture_rect_region(BOSS_ATLAS, Rect2(p - Vector2(boss_size, boss_size) * 0.5, Vector2(boss_size, boss_size)), Rect2(sprite_frame * 128, boss_row * 128, 128, 128), color)
 	else:
 		var enemy_row: int = ENEMY_ROWS.get(enemy.kind, 8)
 		var enemy_size: float = maxf(38.0, radius * 2.65)
-		draw_texture_rect_region(ENEMY_ATLAS, Rect2(p - Vector2(enemy_size, enemy_size) * 0.5, Vector2(enemy_size, enemy_size)), Rect2(sprite_frame * 96, enemy_row * 96, 96, 96), false, color)
+		draw_texture_rect_region(ENEMY_ATLAS, Rect2(p - Vector2(enemy_size, enemy_size) * 0.5, Vector2(enemy_size, enemy_size)), Rect2(sprite_frame * 96, enemy_row * 96, 96, 96), color)
 	if enemy.shield:
 		draw_arc(p, radius * 1.65, clock * 0.5, clock * 0.5 + 4.8, 32, Color("#75baff"), 2.0)
 	if enemy.slow > 0.0:
