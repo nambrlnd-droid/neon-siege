@@ -22,13 +22,28 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Import project
         run: godot --headless --editor --path . --quit
+
+      - name: Install matching Godot 4.3 Web export templates
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz \
+            --output /tmp/godot-templates.tpz
+          mkdir -p /tmp/godot-templates
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.3.stable/"
+          test -f "$HOME/.local/share/godot/export_templates/4.3.stable/web_nothreads_release.zip"
+
       - name: Export Web build
         run: |
           mkdir -p build
           godot --headless --path . --export-release "Web" build/index.html
+          test -s build/index.html
           cp build/index.html build/404.html
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
