@@ -25,6 +25,7 @@ The ASCENSION track now includes a procedural 3D battlefield. Gameplay rules rem
 - Real-time 3D arena rendered in a dedicated SubViewport: perspective camera, metallic floor, emissive tactical grid, raised route geometry, sector architecture, 3D energy core, modular tower models, animated hostiles, boss silhouettes, health bars and projectile meshes.
 - World-space touch picking: screen taps are ray-projected onto the 3D battlefield, so tower placement and selection align with the perspective camera.
 - Rebuilt tactical HUD with non-overlapping button labels, correctly centered tower-card typography, stronger panel hierarchy and clearer wave/core telemetry.
+- Three commander abilities add tactical decisions: EMP disruption (area stun), orbital strike (area damage), and an eight-second Overdrive that accelerates tower fire.
 
 ## Controls
 - Tap the speed control in the upper HUD to cycle 1x, 1.5x and 2x.
@@ -32,6 +33,7 @@ The ASCENSION track now includes a procedural 3D battlefield. Gameplay rules rem
 - Tap a tower card to select it.
 - Tap an empty build socket to construct the selected tower.
 - Tap a built tower to select it, then use the upgrade control.
+- Tap EMP to interrupt enemy advances, Orbital to damage a clustered enemy group, or Overdrive to boost tower firing for eight seconds; each ability has its own cooldown.
 - Tap Deploy Next Wave to begin the next wave.
 - Tap the pause control to pause, restart, or return to the command menu.
 
