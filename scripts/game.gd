@@ -5,6 +5,7 @@ const PATH := [Vector2(270, 142), Vector2(270, 258), Vector2(128, 360), Vector2(
 const SLOTS := [Vector2(100, 245), Vector2(430, 260), Vector2(65, 430), Vector2(205, 555), Vector2(475, 545), Vector2(300, 690), Vector2(105, 700), Vector2(485, 690)]
 const TOWER_ORDER := ["PULSE", "CRYO", "PLASMA", "RAIL", "TESLA", "ARTILLERY", "SINGULARITY", "DRONE"]
 const CATALOG = preload("res://scripts/data/catalog.gd")
+const SAVES = preload("res://scripts/systems/save_manager.gd")
 const BG := Color("#050a16")
 const PANEL := Color("#0b192b")
 const CYAN := Color("#32e6ff")
@@ -29,6 +30,8 @@ var spawn_timer := 0.0
 var clock := 0.0
 var kills := 0
 var best_wave := 0
+var total_kills := 0
+var runs_played := 0
 var banner := "DEFEND THE LAST LIGHT"
 var banner_time := 3.0
 var boss_intro := 0.0
@@ -40,6 +43,10 @@ var last_shot_angle := 0.0
 
 func _ready() -> void:
 	get_viewport().content_scale_size = Vector2i(540, 960)
+	var career: Dictionary = SAVES.load_data()
+	best_wave = int(career.get("best_wave", 0))
+	total_kills = int(career.get("total_kills", 0))
+	runs_played = int(career.get("runs_played", 0))
 	set_process(true)
 	set_process_input(true)
 
@@ -105,6 +112,7 @@ func _tick(delta: float) -> void:
 		state = "game_over"
 		paused = false
 		best_wave = maxi(best_wave, wave)
+		_save_progress()
 	elif wave_running and spawn_queue.is_empty() and enemies.is_empty():
 		wave_running = false
 		credits += 70 + wave * 12
@@ -114,7 +122,15 @@ func _tick(delta: float) -> void:
 			state = "victory"
 		elif mode == "BOSS_RUSH" and wave >= 5:
 			state = "victory"
+		elif mode == "CHALLENGE" and wave >= 15:
+			state = "victory"
 		best_wave = maxi(best_wave, wave)
+		_save_progress()
+
+func _save_progress() -> void:
+	SAVES.save_data({"best_wave": best_wave, "total_kills": total_kills + kills, "runs_played": runs_played})
+	total_kills += kills
+	kills = 0
 
 func _damage_core(amount: float) -> void:
 	core_hp = maxf(0.0, core_hp - amount)
@@ -139,6 +155,8 @@ func _path_pos(distance: float) -> Vector2:
 func _spawn_enemy(kind: String) -> void:
 	var data: Dictionary = CATALOG.BOSSES[kind] if CATALOG.BOSSES.has(kind) else CATALOG.ENEMIES[kind]
 	var scale_hp := 1.0 + maxf(0.0, float(wave - 1)) * (0.045 if mode == "ENDLESS" else 0.018)
+	if mode == "CHALLENGE":
+		scale_hp *= 1.28
 	var hp: float = float(data.hp) * scale_hp
 	var boss := CATALOG.BOSSES.has(kind)
 	enemies.append({
@@ -313,8 +331,8 @@ func _start_game(selected_mode: String) -> void:
 	mode = selected_mode
 	state = "battle"
 	paused = false
-	credits = 420
-	core_hp = 100.0
+	credits = 300 if selected_mode == "CHALLENGE" else 420
+	core_hp = 75.0 if selected_mode == "CHALLENGE" else 100.0
 	wave = 0
 	kills = 0
 	towers.clear()
@@ -323,6 +341,7 @@ func _start_game(selected_mode: String) -> void:
 	effects.clear()
 	spawn_queue.clear()
 	wave_running = false
+	runs_played += 1
 	_build(SLOTS[0], "PULSE", true)
 	_build(SLOTS[4], "CRYO", true)
 	banner = mode.replace("_", " ") + " // DEFEND THE CORE"
@@ -356,6 +375,8 @@ func _start_wave() -> void:
 		return
 	if mode == "BOSS_RUSH" and wave >= 5:
 		return
+	if mode == "CHALLENGE" and wave >= 15:
+		return
 	wave += 1
 	wave_running = true
 	spawn_queue = _make_wave(wave)
@@ -372,13 +393,15 @@ func _make_wave(number: int) -> Array[String]:
 		result.append(CATALOG.BOSS_NAMES[number - 1])
 		return result
 	var count := 5 + number * 2 if mode != "ENDLESS" else 7 + number * 2
+	if mode == "CHALLENGE":
+		count = 7 + number * 2
 	var pool := ["RUNNER", "CRAWLER"]
-	if number >= 3: pool.append("BRUTE")
-	if number >= 5: pool.append("PHANTOM")
-	if number >= 7: pool.append("WRAITH")
-	if number >= 9: pool.append("LEECH")
-	if number >= 11: pool.append("SPLITTER")
-	if number >= 13: pool.append("SHIELDBEARER")
+	if number >= (2 if mode == "CHALLENGE" else 3): pool.append("BRUTE")
+	if number >= (4 if mode == "CHALLENGE" else 5): pool.append("PHANTOM")
+	if number >= (5 if mode == "CHALLENGE" else 7): pool.append("WRAITH")
+	if number >= (6 if mode == "CHALLENGE" else 9): pool.append("LEECH")
+	if number >= (8 if mode == "CHALLENGE" else 11): pool.append("SPLITTER")
+	if number >= (10 if mode == "CHALLENGE" else 13): pool.append("SHIELDBEARER")
 	for i in range(count):
 		result.append(pool[randi_range(0, pool.size() - 1)])
 	if _is_boss_wave(number):
@@ -628,6 +651,7 @@ func _draw_result() -> void:
 	_draw_core(Vector2(270, 465), 1.15)
 	_text("WAVE %d  //  HOSTILES %d" % [wave, kills], 580, 19, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_text("BEST DEFENSE  //  WAVE %d" % best_wave, 620, 14, Color("#91a9c1"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_text("CAREER RUNS %d  //  TOTAL ELIMINATIONS %d" % [runs_played, total_kills], 650, 12, Color("#718ba5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_menu_button(Rect2(80, 690, 380, 86), "RETURN TO COMMAND", CYAN)
 
 func _menu_button(rect: Rect2, label: String, color: Color) -> void:
