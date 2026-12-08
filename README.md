@@ -1,19 +1,35 @@
-# NEON SIEGE — DEFEND THE LAST LIGHT
+# NEON SIEGE: ASCENSION
 
-A portrait mobile-first tower defense game built with Godot 4, targeting the Web.
+A mobile-first sci-fi tower defense game built with Godot 4.3 and exported to Web.
 
-## Project status
+## Current development track
 
-Initial repository setup. The Godot prototype and web deployment workflow are prepared separately and are not yet published from this repository.
+The `feature/ascension-vertical-slice` branch begins the ASCENSION upgrade while preserving the published prototype on `main`.
 
-## Planned vertical slice
+### Implemented in this vertical-slice pass
+- Four entry modes: Campaign, Endless, Boss Rush, and Challenge (Challenge currently uses the standard wave director as a playable foundation).
+- Eight selectable defense towers with distinct damage, rate, range, projectile speed, and special effects.
+- Eight enemy archetypes with armor, stealth, flying, shield, and splitting traits.
+- Five boss identities with three health phases and boss-specific battlefield abilities.
+- Homing projectiles, impact particles, animated muzzle flashes, rotating turret barrels, enemy health bars, and a pulsing energy core.
+- Campaign progression target of 30 waves; Endless scaling has no wave cap.
+- Tower upgrades to MK II and MK III.
+- Portrait touch controls and a pause overlay.
 
-- Neon sci-fi battlefield and energy core
-- Pulse, Cryo, and Plasma towers
-- Enemy waves, targeting, projectiles, and credits economy
-- Pause, victory, and game-over states
-- Touch-friendly portrait interface
+## Controls
+- Tap a tower card to select it.
+- Tap an empty build socket to construct the selected tower.
+- Tap a built tower to select it, then use the upgrade control.
+- Tap Deploy Next Wave to begin the next wave.
+- Tap the pause control to pause, restart, or return to the command menu.
 
-## Engine
+## Technical notes
+- Godot 4.3, Compatibility renderer, portrait 540x960 design canvas.
+- No external art or audio assets are bundled in this pass; current visuals are procedural 2D drawing and particles.
+- Web export remains the delivery target. The published `main` branch is not changed by this feature branch.
 
-Godot 4.x · Compatibility renderer · Web export
+## Next production passes
+1. Replace procedural stand-ins with authored enemy, boss, and tower sprite/3D assets.
+2. Add full skeletal or sprite-sheet animation sets and dedicated boss intro/death sequences.
+3. Add map variants, campaign mission objectives, persistent progression, sound, accessibility and device-tier quality settings.
+4. Validate gameplay and performance on real mobile browsers before merging to `main`.
