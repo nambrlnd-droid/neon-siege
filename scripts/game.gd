@@ -79,6 +79,7 @@ func _ready() -> void:
 	add_child(audio_director)
 	arena_viewport = SubViewport.new()
 	arena_viewport.size = Vector2i(540, 960)
+	arena_viewport.own_world_3d = true
 	arena_viewport.transparent_bg = false
 	arena_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(arena_viewport)
