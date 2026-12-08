@@ -552,8 +552,7 @@ func _draw_battle() -> void:
 	for enemy in enemies:
 		_draw_enemy(enemy)
 	for shot in projectiles:
-		draw_line(shot.pos, shot.pos - Vector2.RIGHT.rotated(shot.pos.angle_to_point(_path_pos(shot.target.progress))) * 12.0, shot.color, 3.0)
-		draw_circle(shot.pos, 4.0, WHITE)
+		_draw_projectile(shot)
 	for effect in effects:
 		var ratio: float = effect.time / effect.max_time
 		draw_circle(effect.pos + effect.velocity * (1.0 - ratio) * 0.12, effect.size * ratio, Color(effect.color, ratio))
@@ -725,6 +724,49 @@ func _draw_boss_silhouette(enemy: Dictionary, p: Vector2, radius: float, color: 
 			draw_arc(p, radius * 1.45 * phase_glow, clock, clock + 5.6, 64, Color("#ff8ca8"), 3.0)
 			draw_circle(p, radius * 0.3, Color("#260b24"))
 			draw_circle(p, radius * 0.12, WHITE)
+
+
+func _draw_projectile(shot: Dictionary) -> void:
+	var p: Vector2 = shot.pos
+	var target_pos: Vector2 = _path_pos(shot.target.progress)
+	var direction := (target_pos - p).normalized()
+	var tail := p - direction * 16.0
+	var color: Color = shot.color
+	match shot.kind:
+		"PLASMA":
+			draw_line(tail, p, Color(color, 0.42), 7.0, true)
+			draw_circle(p, 7.0, Color(color, 0.22))
+			draw_circle(p, 4.5, color)
+			draw_circle(p, 1.8, WHITE)
+		"RAIL":
+			draw_line(p - direction * 28.0, p + direction * 7.0, Color(color, 0.25), 8.0, true)
+			draw_line(p - direction * 22.0, p + direction * 5.0, color, 3.0, true)
+			draw_circle(p, 2.5, WHITE)
+		"TESLA":
+			var side := Vector2(-direction.y, direction.x)
+			var zig := PackedVector2Array([p - direction * 18.0, p - direction * 12.0 + side * 5.0, p - direction * 6.0 - side * 4.0, p])
+			draw_polyline(zig, Color(color, 0.85), 3.0, true)
+			draw_circle(p, 4.0, WHITE)
+		"CRYO":
+			draw_line(tail, p, Color(color, 0.35), 5.0, true)
+			draw_circle(p, 5.0, color)
+			draw_line(p + Vector2(-5, 0), p + Vector2(5, 0), WHITE, 1.5)
+			draw_line(p + Vector2(0, -5), p + Vector2(0, 5), WHITE, 1.5)
+		"ARTILLERY":
+			draw_line(tail, p, Color("#ff9b55", 0.4), 5.0, true)
+			draw_circle(p, 5.5, Color("#ff9b55"))
+			draw_circle(p, 2.2, Color("#fff0c8"))
+		"SINGULARITY":
+			draw_circle(p, 7.0, Color("#26103f"))
+			draw_arc(p, 9.0, clock * 4.0, clock * 4.0 + 4.6, 24, color, 2.0)
+			draw_circle(p, 2.5, Color("#f4d9ff"))
+		"DRONE":
+			draw_line(tail, p, Color(color, 0.3), 3.0, true)
+			_draw_shape(p, PackedVector2Array([Vector2(5, 0), Vector2(-3, -3), Vector2(-1, 0), Vector2(-3, 3)]), color, direction.angle())
+		_:
+			draw_line(tail, p, Color(color, 0.5), 3.0, true)
+			draw_circle(p, 4.0, color)
+			draw_circle(p, 1.5, WHITE)
 
 func _draw_tower_bar() -> void:
 	for i in range(TOWER_ORDER.size()):
