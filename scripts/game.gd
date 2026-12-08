@@ -14,6 +14,11 @@ const SLOTS := [Vector2(100, 245), Vector2(430, 260), Vector2(65, 430), Vector2(
 const TOWER_ORDER := ["PULSE", "CRYO", "PLASMA", "RAIL", "TESLA", "ARTILLERY", "SINGULARITY", "DRONE"]
 const CATALOG = preload("res://scripts/data/catalog.gd")
 const SAVES = preload("res://scripts/systems/save_manager.gd")
+const ENEMY_ATLAS: Texture2D = preload("res://assets/sprites/enemy_atlas.svg")
+const BOSS_ATLAS: Texture2D = preload("res://assets/sprites/boss_atlas.svg")
+const TOWER_ATLAS: Texture2D = preload("res://assets/sprites/tower_atlas.svg")
+const ENEMY_ROWS := {"RUNNER": 0, "CRAWLER": 1, "BRUTE": 2, "PHANTOM": 3, "WRAITH": 4, "LEECH": 5, "SPLITTER": 6, "SHIELDBEARER": 7, "FRAGMENT": 8}
+const BOSS_ROWS := {"HARVESTER": 0, "IRON_DEVOURER": 1, "NULL_EMPRESS": 2, "FROST_COLOSSUS": 3, "VOID_TITAN": 4}
 const BG := Color("#050a16")
 const PANEL := Color("#0b192b")
 const CYAN := Color("#32e6ff")
@@ -659,75 +664,20 @@ func _draw_tower(tower: Dictionary, active: bool) -> void:
 		draw_circle(p + barrel * 22.0, 8.0 * tower.muzzle / 0.12, Color(color, 0.8))
 	if tower.disabled > 0.0:
 		draw_arc(p, 25, 0, TAU, 32, Color("#ff496f"), 3.0)
+	var tower_row: int = TOWER_ORDER.find(tower.kind)
+	var tower_frame := int(floor(tower.anim * 7.0)) % 4
+	draw_texture_rect_region(TOWER_ATLAS, Rect2(p - Vector2(31, 31), Vector2(62, 62)), Rect2(tower_frame * 96, tower_row * 96, 96, 96), false)
 	_text("M%d" % tower.level, p.y + 34, 10, WHITE, HORIZONTAL_ALIGNMENT_CENTER, p.x + 24)
 
-func _draw_enemy(enemy: Dictionary) -> void:
-	var p := _path_pos(enemy.progress)
-	var color: Color = enemy.color
-	var pulse := 1.0 + sin(enemy.anim * 5.0) * 0.07
-	var radius: float = enemy.radius * pulse
-	if enemy.flying:
-		p.y -= 19.0 + sin(enemy.anim * 3.0) * 6.0
-	if enemy.stealth:
-		color.a = 0.42 + absf(sin(clock * 2.0)) * 0.32
-	draw_circle(p + Vector2(0, 4), radius * 1.35, Color(0.0, 0.0, 0.0, 0.28))
-	draw_circle(p, radius * 1.9, Color(color, 0.08))
-	var sprite: Texture2D = sprite_textures.get(enemy.kind)
-	if sprite != null:
-		var frame := int(floor(enemy.anim * 7.0)) % 4
-		var sprite_size := Vector2(maxf(38.0, radius * 3.2), maxf(38.0, radius * 3.2))
-		if enemy.boss:
-			sprite_size = Vector2(radius * 3.25, radius * 3.25)
-		var destination := Rect2(p - sprite_size * 0.5, sprite_size)
-		var source := Rect2(Vector2(frame * 128.0, 0), Vector2(128, 128))
-		draw_texture_rect_region(sprite, destination, source, color)
+	var sprite_frame := int(floor(enemy.anim * 8.0)) % 4
+	if enemy.boss:
+		var boss_row: int = BOSS_ROWS.get(enemy.kind, 0)
+		var boss_size: float = radius * 3.25
+		draw_texture_rect_region(BOSS_ATLAS, Rect2(p - Vector2(boss_size, boss_size) * 0.5, Vector2(boss_size, boss_size)), Rect2(sprite_frame * 128, boss_row * 128, 128, 128), false, color)
 	else:
-		var bob := sin(enemy.anim * 7.0) * 2.0
-		match enemy.kind:
-			"RUNNER":
-				_draw_shape(p + Vector2(0, bob), PackedVector2Array([Vector2(-radius, radius * 0.65), Vector2(-radius * 0.35, -radius), Vector2(radius, -radius * 0.35), Vector2(radius * 0.45, radius), Vector2(-radius * 0.1, radius * 0.55)]), color, enemy.anim * 0.25)
-				draw_line(p + Vector2(-radius * 0.3, radius * 0.45), p + Vector2(-radius * 0.8, radius * 1.15), color, 3.0)
-				draw_line(p + Vector2(radius * 0.25, radius * 0.35), p + Vector2(radius * 0.75, radius * 1.0), color, 3.0)
-			"CRAWLER":
-				draw_ellipse(p, Vector2(radius * 1.2, radius * 0.78), color)
-				for i in range(4):
-					var leg_x := -radius * 0.75 + float(i) * radius * 0.5
-					draw_line(p + Vector2(leg_x, radius * 0.2), p + Vector2(leg_x - 5.0, radius * 1.0 + sin(enemy.anim * 9.0 + float(i)) * 2.0), color, 2.5)
-				draw_circle(p + Vector2(radius * 0.35, -radius * 0.12), 3.0, WHITE)
-			"BRUTE":
-				_draw_shape(p, PackedVector2Array([Vector2(-radius, -radius * 0.55), Vector2(-radius * 0.55, -radius), Vector2(radius * 0.55, -radius), Vector2(radius, -radius * 0.25), Vector2(radius * 0.72, radius), Vector2(-radius * 0.72, radius)]), color)
-				draw_line(p + Vector2(-radius * 0.6, -radius * 0.15), p + Vector2(radius * 0.6, -radius * 0.15), Color("#ffe0ff"), 3.0)
-				draw_rect(Rect2(p.x - radius * 0.42, p.y - radius * 0.4, radius * 0.84, radius * 0.28), Color("#572b72"))
-			"PHANTOM":
-				_draw_shape(p, PackedVector2Array([Vector2(0, -radius * 1.25), Vector2(radius, 0), Vector2(0, radius * 1.1), Vector2(-radius, 0)]), color, clock * 0.18)
-				draw_arc(p, radius * 1.45, clock, clock + 4.4, 32, Color(color, 0.75), 2.0)
-				draw_circle(p + Vector2(0, -radius * 0.1), 3.0, WHITE)
-			"WRAITH":
-				_draw_shape(p + Vector2(-radius * 0.7, 0), PackedVector2Array([Vector2(0, 0), Vector2(-radius * 1.2, -radius * 0.9), Vector2(-radius * 0.8, radius * 0.25)]), color, sin(enemy.anim * 6.0) * 0.15)
-				_draw_shape(p + Vector2(radius * 0.7, 0), PackedVector2Array([Vector2(0, 0), Vector2(radius * 1.2, -radius * 0.9), Vector2(radius * 0.8, radius * 0.25)]), color, -sin(enemy.anim * 6.0) * 0.15)
-				draw_circle(p, radius * 0.72, color)
-				draw_circle(p + Vector2(2, -2), 3.0, WHITE)
-			"LEECH":
-				draw_ellipse(p, Vector2(radius * 0.8, radius * 1.25), color)
-				for i in range(3):
-					draw_arc(p + Vector2(0, -radius * 0.35 + float(i) * radius * 0.35), radius * 0.68, 0.15, 2.9, 20, Color("#334b2b"), 2.0)
-				draw_circle(p, 4.0, Color("#e7ffb6"))
-			"SPLITTER":
-				_draw_shape(p, PackedVector2Array([Vector2(0, -radius), Vector2(radius * 0.8, -radius * 0.35), Vector2(radius, radius * 0.55), Vector2(0, radius), Vector2(-radius, radius * 0.55), Vector2(-radius * 0.8, -radius * 0.35)]), color, enemy.anim * 0.12)
-				draw_line(p + Vector2(0, -radius * 0.7), p + Vector2(0, radius * 0.7), Color("#ffe0a5"), 2.0)
-			"SHIELDBEARER":
-				draw_circle(p, radius * 0.8, color)
-				_draw_shape(p + Vector2(radius * 0.72, 0), PackedVector2Array([Vector2(0, -radius), Vector2(radius * 0.55, -radius * 0.6), Vector2(radius * 0.48, radius * 0.6), Vector2(0, radius), Vector2(-radius * 0.25, 0)]), Color("#83caff"))
-				draw_circle(p + Vector2(-radius * 0.2, -radius * 0.2), 3.0, WHITE)
-			"FRAGMENT":
-				draw_circle(p, radius * 0.72, color)
-				draw_arc(p, radius, enemy.anim, enemy.anim + 4.5, 24, Color("#ffe0a5"), 2.0)
-			_:
-				_draw_shape(p, PackedVector2Array([Vector2(0, -radius), Vector2(radius, 0), Vector2(0, radius), Vector2(-radius, 0)]), color, enemy.anim * 0.2)
-		if enemy.boss:
-			_draw_boss_silhouette(enemy, p, radius, color)
-		if enemy.boss:
-			_draw_boss_silhouette(enemy, p, radius, color)
+		var enemy_row: int = ENEMY_ROWS.get(enemy.kind, 8)
+		var enemy_size: float = radius * 2.65
+		draw_texture_rect_region(ENEMY_ATLAS, Rect2(p - Vector2(enemy_size, enemy_size) * 0.5, Vector2(enemy_size, enemy_size)), Rect2(sprite_frame * 96, enemy_row * 96, 96, 96), false, color)
 	if enemy.shield:
 		draw_arc(p, radius * 1.65, clock * 0.5, clock * 0.5 + 4.8, 32, Color("#75baff"), 2.0)
 	if enemy.slow > 0.0:
