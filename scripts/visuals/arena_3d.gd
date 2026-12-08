@@ -120,6 +120,7 @@ func _build_world() -> void:
 	_build_city()
 	_build_core()
 	_build_map(0)
+	active_map = 0
 
 func _build_grid() -> void:
 	var grid_material := _material(Color("#1a4562"), 0.45, 0.1, 0.7)
@@ -147,6 +148,7 @@ func _build_city() -> void:
 			window.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_map(map_index: int) -> void:
+	slot_nodes.clear()
 	for child in get_children():
 		if child.name.begins_with("MapVisual"):
 			child.queue_free()
@@ -170,10 +172,11 @@ func _build_map(map_index: int) -> void:
 		var segment := _mesh(self, _box(Vector3(0.82, 0.045, delta.length()), Color.WHITE), track_material, middle)
 		segment.name = "MapVisualTrack%d" % i
 		segment.rotation.y = atan2(delta.x, delta.z)
-		var rail := _mesh(self, _box(Vector3(0.035, 0.055, delta.length()), Color.WHITE), edge_material, middle + Vector3(-0.39, 0.035, 0.0))
+		var side := Vector3(-delta.z, 0.0, delta.x).normalized() * 0.39
+		var rail := _mesh(self, _box(Vector3(0.035, 0.055, delta.length()), Color.WHITE), edge_material, middle + side + Vector3(0.0, 0.035, 0.0))
 		rail.name = "MapVisualRail%d" % i
 		rail.rotation.y = segment.rotation.y
-		var rail_b := _mesh(self, _box(Vector3(0.035, 0.055, delta.length()), Color.WHITE), edge_material, middle + Vector3(0.39, 0.035, 0.0))
+		var rail_b := _mesh(self, _box(Vector3(0.035, 0.055, delta.length()), Color.WHITE), edge_material, middle - side + Vector3(0.0, 0.035, 0.0))
 		rail_b.name = "MapVisualRailB%d" % i
 		rail_b.rotation.y = segment.rotation.y
 
@@ -331,14 +334,14 @@ func _create_enemy(enemy: Dictionary) -> Node3D:
 		for side in [-1.0, 1.0]:
 			var spike := _mesh(body, _box(Vector3(0.18, 1.0, 0.18), Color.WHITE), _material(color, 1.4), Vector3(side * 0.78, 0.12, 0.0))
 			spike.rotation.z = side * -0.38
-		var crown := _mesh(body, SphereMesh.new(), _material(Color.WHITE, 2.0), Vector3(0.0, 0.12, -0.62), Vector3(0.24, 0.24, 0.18))
+		var crown := _mesh(body, SphereMesh.new(), _material(Color.WHITE, 2.0), Vector3(0.0, 0.12, 0.62), Vector3(0.24, 0.24, 0.18))
 	else:
 		var shape := CapsuleMesh.new()
 		shape.radius = 0.34
 		shape.height = 0.82
 		_mesh(body, shape, _material(color, 1.0, 0.25, 0.32), Vector3.ZERO)
-		var visor := _mesh(body, _box(Vector3(0.36, 0.10, 0.12), Color.WHITE), _material(Color("#eaf8ff"), 1.4), Vector3(0.0, 0.13, -0.27))
-		var fin := _mesh(body, _box(Vector3(0.12, 0.42, 0.16), Color.WHITE), _material(color.darkened(0.3), 0.8), Vector3(0.0, -0.25, 0.26))
+		var visor := _mesh(body, _box(Vector3(0.36, 0.10, 0.12), Color.WHITE), _material(Color("#eaf8ff"), 1.4), Vector3(0.0, 0.13, 0.27))
+		var fin := _mesh(body, _box(Vector3(0.12, 0.42, 0.16), Color.WHITE), _material(color.darkened(0.3), 0.8), Vector3(0.0, -0.25, -0.26))
 		fin.rotation.x = -0.35
 	var health := _mesh(root, _box(Vector3(0.72 if boss else 0.42, 0.045, 0.055), Color.WHITE), _material(Color("#ff6688"), 1.2), Vector3(0.0, 1.65 if boss else 1.05, 0.0))
 	health.name = "HealthBar"
