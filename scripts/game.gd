@@ -649,7 +649,7 @@ func _draw_core(p: Vector2, scale: float) -> void:
 func _draw_result() -> void:
 	_text("MISSION COMPLETE" if state == "victory" else "CORE BREACHED", 330, 34, Color("#8bffbf") if state == "victory" else Color("#ff496f"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_draw_core(Vector2(270, 465), 1.15)
-	_text("WAVE %d  //  HOSTILES %d" % [wave, kills], 580, 19, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
+	_text("WAVE %d  //  RUN ELIMINATIONS %d" % [wave, total_kills], 580, 19, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_text("BEST DEFENSE  //  WAVE %d" % best_wave, 620, 14, Color("#91a9c1"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_text("CAREER RUNS %d  //  TOTAL ELIMINATIONS %d" % [runs_played, total_kills], 650, 12, Color("#718ba5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_menu_button(Rect2(80, 690, 380, 86), "RETURN TO COMMAND", CYAN)
