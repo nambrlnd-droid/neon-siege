@@ -48,6 +48,7 @@ var speed_scale := 1.0
 var core_flash := 0.0
 var selected_slot := -1
 var last_shot_angle := 0.0
+var sprite_textures: Dictionary = {}
 
 func _ready() -> void:
 	get_viewport().content_scale_size = Vector2i(540, 960)
@@ -55,8 +56,21 @@ func _ready() -> void:
 	best_wave = int(career.get("best_wave", 0))
 	total_kills = int(career.get("total_kills", 0))
 	runs_played = int(career.get("runs_played", 0))
+	_load_sprite_assets()
 	set_process(true)
 	set_process_input(true)
+
+func _load_sprite_assets() -> void:
+	for kind in CATALOG.ENEMIES.keys():
+		var path := "res://assets/sprites/enemies/%s.svg" % kind.to_lower()
+		var texture = load(path)
+		if texture is Texture2D:
+			sprite_textures[kind] = texture
+	for kind in CATALOG.BOSSES.keys():
+		var path := "res://assets/sprites/bosses/%s.svg" % kind.to_lower()
+		var texture = load(path)
+		if texture is Texture2D:
+			sprite_textures[kind] = texture
 
 func _process(delta: float) -> void:
 	clock += delta
@@ -145,20 +159,30 @@ func _damage_core(amount: float) -> void:
 	core_flash = 0.65
 	_add_effect(Vector2(410, 755), Color("#ff496f"), 18, 0.65)
 
+func _map_index() -> int:
+	if mode == "BOSS_RUSH":
+		return clampi(wave - 1, 0, 4)
+	return posmod(int(maxi(wave - 1, 0) / 6), MAP_PATHS.size())
+
+func _map_path() -> Array:
+	return MAP_PATHS[_map_index()]
+
 func _path_length() -> float:
+	var path: Array = _map_path()
 	var total := 0.0
-	for i in range(PATH.size() - 1):
-		total += PATH[i].distance_to(PATH[i + 1])
+	for i in range(path.size() - 1):
+		total += path[i].distance_to(path[i + 1])
 	return total
 
 func _path_pos(distance: float) -> Vector2:
+	var path: Array = _map_path()
 	var d := distance
-	for i in range(PATH.size() - 1):
-		var segment_length: float = PATH[i].distance_to(PATH[i + 1])
+	for i in range(path.size() - 1):
+		var segment_length: float = path[i].distance_to(path[i + 1])
 		if d <= segment_length:
-			return PATH[i].lerp(PATH[i + 1], d / segment_length)
+			return path[i].lerp(path[i + 1], d / segment_length)
 		d -= segment_length
-	return PATH[-1]
+	return path[-1]
 
 func _spawn_enemy(kind: String) -> void:
 	var data: Dictionary = CATALOG.BOSSES[kind] if CATALOG.BOSSES.has(kind) else CATALOG.ENEMIES[kind]
@@ -573,14 +597,22 @@ func _draw_battle() -> void:
 		_menu_button(Rect2(80, 645, 380, 76), "MAIN MENU", Color("#ff718f"))
 
 func _draw_path() -> void:
-	for i in range(PATH.size() - 1):
-		draw_line(PATH[i] + Vector2(0, 5), PATH[i + 1] + Vector2(0, 5), Color(0.0, 0.0, 0.0, 0.45), 42.0, true)
-		draw_line(PATH[i], PATH[i + 1], Color("#132b42"), 36.0, true)
-		draw_line(PATH[i], PATH[i + 1], Color(0.08, 0.72, 0.88, 0.18), 28.0, true)
-		draw_line(PATH[i], PATH[i + 1], Color("#1a5066"), 2.0, true)
-	for i in range(0, 14):
-		var d := fposmod(clock * 38.0 + float(i) * (_path_length() / 14.0), _path_length())
-		draw_circle(_path_pos(d), 2.0, Color(0.28, 0.85, 1.0, 0.55))
+	var path: Array = _map_path()
+	var accent: Color = MAP_ACCENTS[_map_index()]
+	for i in range(path.size() - 1):
+		draw_line(path[i] + Vector2(0, 7), path[i + 1] + Vector2(0, 7), Color(0.0, 0.0, 0.0, 0.48), 46.0, true)
+		draw_line(path[i], path[i + 1], Color("#101f34"), 40.0, true)
+		draw_line(path[i], path[i + 1], Color(accent, 0.12), 31.0, true)
+		draw_line(path[i], path[i + 1], Color(accent, 0.68), 2.0, true)
+	for i in range(18):
+		var d := fposmod(clock * 38.0 + float(i) * (_path_length() / 18.0), _path_length())
+		draw_circle(_path_pos(d), 2.2, Color(accent, 0.72))
+	for i in range(path.size() - 1):
+		var mid: Vector2 = path[i].lerp(path[i + 1], 0.5)
+		var direction: Vector2 = (path[i + 1] - path[i]).normalized()
+		var side := Vector2(-direction.y, direction.x) * 5.0
+		draw_line(mid - direction * 6.0 + side, mid + direction * 6.0, Color(accent, 0.4), 1.5)
+		draw_line(mid - direction * 6.0 - side, mid + direction * 6.0, Color(accent, 0.4), 1.5)
 
 func _draw_tower(tower: Dictionary, active: bool) -> void:
 	var p: Vector2 = tower.pos
@@ -611,50 +643,62 @@ func _draw_enemy(enemy: Dictionary) -> void:
 		color.a = 0.42 + absf(sin(clock * 2.0)) * 0.32
 	draw_circle(p + Vector2(0, 4), radius * 1.35, Color(0.0, 0.0, 0.0, 0.28))
 	draw_circle(p, radius * 1.9, Color(color, 0.08))
-	var bob := sin(enemy.anim * 7.0) * 2.0
-	match enemy.kind:
-		"RUNNER":
-			_draw_shape(p + Vector2(0, bob), PackedVector2Array([Vector2(-radius, radius * 0.65), Vector2(-radius * 0.35, -radius), Vector2(radius, -radius * 0.35), Vector2(radius * 0.45, radius), Vector2(-radius * 0.1, radius * 0.55)]), color, enemy.anim * 0.25)
-			draw_line(p + Vector2(-radius * 0.3, radius * 0.45), p + Vector2(-radius * 0.8, radius * 1.15), color, 3.0)
-			draw_line(p + Vector2(radius * 0.25, radius * 0.35), p + Vector2(radius * 0.75, radius * 1.0), color, 3.0)
-		"CRAWLER":
-			draw_ellipse(p, Vector2(radius * 1.2, radius * 0.78), color)
-			for i in range(4):
-				var leg_x := -radius * 0.75 + float(i) * radius * 0.5
-				draw_line(p + Vector2(leg_x, radius * 0.2), p + Vector2(leg_x - 5.0, radius * 1.0 + sin(enemy.anim * 9.0 + float(i)) * 2.0), color, 2.5)
-			draw_circle(p + Vector2(radius * 0.35, -radius * 0.12), 3.0, WHITE)
-		"BRUTE":
-			_draw_shape(p, PackedVector2Array([Vector2(-radius, -radius * 0.55), Vector2(-radius * 0.55, -radius), Vector2(radius * 0.55, -radius), Vector2(radius, -radius * 0.25), Vector2(radius * 0.72, radius), Vector2(-radius * 0.72, radius)]), color)
-			draw_line(p + Vector2(-radius * 0.6, -radius * 0.15), p + Vector2(radius * 0.6, -radius * 0.15), Color("#ffe0ff"), 3.0)
-			draw_rect(Rect2(p.x - radius * 0.42, p.y - radius * 0.4, radius * 0.84, radius * 0.28), Color("#572b72"))
-		"PHANTOM":
-			_draw_shape(p, PackedVector2Array([Vector2(0, -radius * 1.25), Vector2(radius, 0), Vector2(0, radius * 1.1), Vector2(-radius, 0)]), color, clock * 0.18)
-			draw_arc(p, radius * 1.45, clock, clock + 4.4, 32, Color(color, 0.75), 2.0)
-			draw_circle(p + Vector2(0, -radius * 0.1), 3.0, WHITE)
-		"WRAITH":
-			_draw_shape(p + Vector2(-radius * 0.7, 0), PackedVector2Array([Vector2(0, 0), Vector2(-radius * 1.2, -radius * 0.9), Vector2(-radius * 0.8, radius * 0.25)]), color, sin(enemy.anim * 6.0) * 0.15)
-			_draw_shape(p + Vector2(radius * 0.7, 0), PackedVector2Array([Vector2(0, 0), Vector2(radius * 1.2, -radius * 0.9), Vector2(radius * 0.8, radius * 0.25)]), color, -sin(enemy.anim * 6.0) * 0.15)
-			draw_circle(p, radius * 0.72, color)
-			draw_circle(p + Vector2(2, -2), 3.0, WHITE)
-		"LEECH":
-			draw_ellipse(p, Vector2(radius * 0.8, radius * 1.25), color)
-			for i in range(3):
-				draw_arc(p + Vector2(0, -radius * 0.35 + float(i) * radius * 0.35), radius * 0.68, 0.15, 2.9, 20, Color("#334b2b"), 2.0)
-			draw_circle(p, 4.0, Color("#e7ffb6"))
-		"SPLITTER":
-			_draw_shape(p, PackedVector2Array([Vector2(0, -radius), Vector2(radius * 0.8, -radius * 0.35), Vector2(radius, radius * 0.55), Vector2(0, radius), Vector2(-radius, radius * 0.55), Vector2(-radius * 0.8, -radius * 0.35)]), color, enemy.anim * 0.12)
-			draw_line(p + Vector2(0, -radius * 0.7), p + Vector2(0, radius * 0.7), Color("#ffe0a5"), 2.0)
-		"SHIELDBEARER":
-			draw_circle(p, radius * 0.8, color)
-			_draw_shape(p + Vector2(radius * 0.72, 0), PackedVector2Array([Vector2(0, -radius), Vector2(radius * 0.55, -radius * 0.6), Vector2(radius * 0.48, radius * 0.6), Vector2(0, radius), Vector2(-radius * 0.25, 0)]), Color("#83caff"))
-			draw_circle(p + Vector2(-radius * 0.2, -radius * 0.2), 3.0, WHITE)
-		"FRAGMENT":
-			draw_circle(p, radius * 0.72, color)
-			draw_arc(p, radius, enemy.anim, enemy.anim + 4.5, 24, Color("#ffe0a5"), 2.0)
-		_:
-			_draw_shape(p, PackedVector2Array([Vector2(0, -radius), Vector2(radius, 0), Vector2(0, radius), Vector2(-radius, 0)]), color, enemy.anim * 0.2)
-	if enemy.boss:
-		_draw_boss_silhouette(enemy, p, radius, color)
+	var sprite: Texture2D = sprite_textures.get(enemy.kind)
+	if sprite != null:
+		var frame := int(floor(enemy.anim * 7.0)) % 4
+		var sprite_size := Vector2(maxf(38.0, radius * 3.2), maxf(38.0, radius * 3.2))
+		if enemy.boss:
+			sprite_size = Vector2(radius * 3.25, radius * 3.25)
+		var destination := Rect2(p - sprite_size * 0.5, sprite_size)
+		var source := Rect2(Vector2(frame * 128.0, 0), Vector2(128, 128))
+		draw_texture_rect_region(sprite, destination, source, color)
+	else:
+		var bob := sin(enemy.anim * 7.0) * 2.0
+		match enemy.kind:
+			"RUNNER":
+				_draw_shape(p + Vector2(0, bob), PackedVector2Array([Vector2(-radius, radius * 0.65), Vector2(-radius * 0.35, -radius), Vector2(radius, -radius * 0.35), Vector2(radius * 0.45, radius), Vector2(-radius * 0.1, radius * 0.55)]), color, enemy.anim * 0.25)
+				draw_line(p + Vector2(-radius * 0.3, radius * 0.45), p + Vector2(-radius * 0.8, radius * 1.15), color, 3.0)
+				draw_line(p + Vector2(radius * 0.25, radius * 0.35), p + Vector2(radius * 0.75, radius * 1.0), color, 3.0)
+			"CRAWLER":
+				draw_ellipse(p, Vector2(radius * 1.2, radius * 0.78), color)
+				for i in range(4):
+					var leg_x := -radius * 0.75 + float(i) * radius * 0.5
+					draw_line(p + Vector2(leg_x, radius * 0.2), p + Vector2(leg_x - 5.0, radius * 1.0 + sin(enemy.anim * 9.0 + float(i)) * 2.0), color, 2.5)
+				draw_circle(p + Vector2(radius * 0.35, -radius * 0.12), 3.0, WHITE)
+			"BRUTE":
+				_draw_shape(p, PackedVector2Array([Vector2(-radius, -radius * 0.55), Vector2(-radius * 0.55, -radius), Vector2(radius * 0.55, -radius), Vector2(radius, -radius * 0.25), Vector2(radius * 0.72, radius), Vector2(-radius * 0.72, radius)]), color)
+				draw_line(p + Vector2(-radius * 0.6, -radius * 0.15), p + Vector2(radius * 0.6, -radius * 0.15), Color("#ffe0ff"), 3.0)
+				draw_rect(Rect2(p.x - radius * 0.42, p.y - radius * 0.4, radius * 0.84, radius * 0.28), Color("#572b72"))
+			"PHANTOM":
+				_draw_shape(p, PackedVector2Array([Vector2(0, -radius * 1.25), Vector2(radius, 0), Vector2(0, radius * 1.1), Vector2(-radius, 0)]), color, clock * 0.18)
+				draw_arc(p, radius * 1.45, clock, clock + 4.4, 32, Color(color, 0.75), 2.0)
+				draw_circle(p + Vector2(0, -radius * 0.1), 3.0, WHITE)
+			"WRAITH":
+				_draw_shape(p + Vector2(-radius * 0.7, 0), PackedVector2Array([Vector2(0, 0), Vector2(-radius * 1.2, -radius * 0.9), Vector2(-radius * 0.8, radius * 0.25)]), color, sin(enemy.anim * 6.0) * 0.15)
+				_draw_shape(p + Vector2(radius * 0.7, 0), PackedVector2Array([Vector2(0, 0), Vector2(radius * 1.2, -radius * 0.9), Vector2(radius * 0.8, radius * 0.25)]), color, -sin(enemy.anim * 6.0) * 0.15)
+				draw_circle(p, radius * 0.72, color)
+				draw_circle(p + Vector2(2, -2), 3.0, WHITE)
+			"LEECH":
+				draw_ellipse(p, Vector2(radius * 0.8, radius * 1.25), color)
+				for i in range(3):
+					draw_arc(p + Vector2(0, -radius * 0.35 + float(i) * radius * 0.35), radius * 0.68, 0.15, 2.9, 20, Color("#334b2b"), 2.0)
+				draw_circle(p, 4.0, Color("#e7ffb6"))
+			"SPLITTER":
+				_draw_shape(p, PackedVector2Array([Vector2(0, -radius), Vector2(radius * 0.8, -radius * 0.35), Vector2(radius, radius * 0.55), Vector2(0, radius), Vector2(-radius, radius * 0.55), Vector2(-radius * 0.8, -radius * 0.35)]), color, enemy.anim * 0.12)
+				draw_line(p + Vector2(0, -radius * 0.7), p + Vector2(0, radius * 0.7), Color("#ffe0a5"), 2.0)
+			"SHIELDBEARER":
+				draw_circle(p, radius * 0.8, color)
+				_draw_shape(p + Vector2(radius * 0.72, 0), PackedVector2Array([Vector2(0, -radius), Vector2(radius * 0.55, -radius * 0.6), Vector2(radius * 0.48, radius * 0.6), Vector2(0, radius), Vector2(-radius * 0.25, 0)]), Color("#83caff"))
+				draw_circle(p + Vector2(-radius * 0.2, -radius * 0.2), 3.0, WHITE)
+			"FRAGMENT":
+				draw_circle(p, radius * 0.72, color)
+				draw_arc(p, radius, enemy.anim, enemy.anim + 4.5, 24, Color("#ffe0a5"), 2.0)
+			_:
+				_draw_shape(p, PackedVector2Array([Vector2(0, -radius), Vector2(radius, 0), Vector2(0, radius), Vector2(-radius, 0)]), color, enemy.anim * 0.2)
+		if enemy.boss:
+			_draw_boss_silhouette(enemy, p, radius, color)
+		if enemy.boss:
+			_draw_boss_silhouette(enemy, p, radius, color)
 	if enemy.shield:
 		draw_arc(p, radius * 1.65, clock * 0.5, clock * 0.5 + 4.8, 32, Color("#75baff"), 2.0)
 	if enemy.slow > 0.0:
