@@ -81,13 +81,15 @@ func _tick(delta: float) -> void:
 	for tower in towers:
 		tower.cooldown = maxf(0.0, tower.cooldown - delta)
 		tower.anim += delta
-		if tower.cooldown <= 0.0:
+		tower.muzzle = maxf(0.0, tower.muzzle - delta)
+		tower.disabled = maxf(0.0, tower.disabled - delta)
+		if tower.disabled <= 0.0 and tower.cooldown <= 0.0:
 			var target = _target_for(tower)
 			if target != null:
 				_fire(tower, target)
 				tower.cooldown = tower.rate / (1.0 + float(tower.level - 1) * 0.12)
 	for shot in projectiles:
-		if shot.target.dead or not is_instance_valid(shot.target):
+		if shot.target.dead:
 			shot.time = 0.0
 			continue
 		shot.time -= delta
@@ -195,6 +197,7 @@ func _hit_target(shot: Dictionary) -> void:
 		target.slow = maxf(target.slow, shot.slow)
 	if shot.kind == "TESLA":
 		target.stun = maxf(target.stun, 0.18)
+	var collateral: Array[Dictionary] = []
 	if shot.splash > 0.0:
 		var center := _path_pos(target.progress)
 		for other in enemies:
@@ -204,9 +207,34 @@ func _hit_target(shot: Dictionary) -> void:
 				other.hp -= damage * 0.48
 				if shot.slow > 0.0:
 					other.slow = maxf(other.slow, shot.slow * 0.55)
+				if other.hp <= 0.0:
+					collateral.append(other)
+	if shot.chain > 0:
+		var chained := 0
+		for other in enemies:
+			if other == target or other.dead or chained >= shot.chain:
+				continue
+			if _path_pos(other.progress).distance_to(_path_pos(target.progress)) <= 105.0:
+				other.hp -= damage * 0.62
+				_add_effect(_path_pos(other.progress), shot.color, 7, 0.22)
+				if other.hp <= 0.0:
+					collateral.append(other)
+				chained += 1
+	if shot.pierce > 0:
+		var pierced := 0
+		for other in enemies:
+			if other == target or other.dead or pierced >= shot.pierce:
+				continue
+			if absf(other.progress - target.progress) <= 72.0:
+				other.hp -= damage * 0.58
+				if other.hp <= 0.0:
+					collateral.append(other)
+				pierced += 1
 	_add_effect(_path_pos(target.progress), shot.color, 13, 0.35)
 	if target.hp <= 0.0:
 		_kill_enemy(target)
+	for defeated in collateral:
+		_kill_enemy(defeated)
 
 func _kill_enemy(enemy: Dictionary) -> void:
 	if enemy.dead:
@@ -538,10 +566,8 @@ func _draw_tower(tower: Dictionary, active: bool) -> void:
 	draw_circle(p, 3, WHITE)
 	if tower.muzzle > 0.0:
 		draw_circle(p + barrel * 22.0, 8.0 * tower.muzzle / 0.12, Color(color, 0.8))
-		tower.muzzle = maxf(0.0, tower.muzzle - 0.016)
 	if tower.disabled > 0.0:
 		draw_arc(p, 25, 0, TAU, 32, Color("#ff496f"), 3.0)
-		tower.disabled = maxf(0.0, tower.disabled - 0.016)
 	_text("M%d" % tower.level, p.y + 34, 10, WHITE, HORIZONTAL_ALIGNMENT_CENTER, p.x + 24)
 
 func _draw_enemy(enemy: Dictionary) -> void:
