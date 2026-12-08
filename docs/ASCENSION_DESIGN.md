@@ -4,7 +4,7 @@
 
 NEON SIEGE is a portrait-first, premium-styled sci-fi tower defense game for mobile browsers. The player protects the NEXUS energy core from the VOIDBORN invasion. The visual target is a readable 2.5D cyberpunk battlefield: deep navy architecture, cyan/purple energy systems, warm hostile silhouettes, layered lighting, particles, and responsive combat feedback.
 
-The current ASCENSION branch is a playable-mechanics vertical slice, not the finished premium-art release. It includes three packed editable SVG atlases: nine enemy rows, five boss rows and eight tower rows, each with four frames. Runtime combat feedback now includes enemy hit flashes, tower recoil, expanding death shock rings and boss phase-transition rings. Distinct attack/hit/stagger/death clips, boss cinematics, audio and mobile runtime testing remain in production.
+The current ASCENSION branch is a playable-mechanics vertical slice, not the finished premium-art release. It includes three packed editable SVG atlases: nine enemy rows, five boss rows and eight tower rows, each with four frames. Runtime feedback includes enemy hit flashes, tower recoil, expanding death shock rings, boss-specific entrance/defeat bursts, three-phase visual escalation, and readable pre-attack telegraphs for boss specials. These are procedural in-engine effects layered over the existing four-frame atlas sprites, not skeletal rigs or alternate boss meshes. Dedicated attack/stagger/death clips, audio and mobile runtime testing remain in production.
 
 ## Game modes
 
@@ -51,7 +51,7 @@ The data model also supports boss records independently of ordinary enemy record
 4. Frost Colossus — global tower-freeze pulse.
 5. Void Titan — core damage and broad tower disruption.
 
-Boss health is divided into three phases. Crossing phase thresholds increases movement pressure and triggers a visual transition. Each boss has a dedicated special-action hook.
+Boss health is divided into three phases. Crossing phase thresholds increases movement pressure, intensifies the boss aura, and triggers a phase burst. Each boss has a dedicated special-action hook and a 1.15-second visual telegraph before execution. Boss arrivals use a scale-in/ring/particle reveal; defeats trigger a larger multi-ring burst and brief screen flash. The five identities use distinct accent palettes for their signature cues.
 
 ## Combat feedback
 
@@ -62,11 +62,12 @@ The vertical slice includes:
 - Impact and destruction particles.
 - Enemy hit-point bars and boss health presentation.
 - Flying, stealth, shield, slow, and boss visual cues.
+- Boss entrance scale-in, phase-dependent aura layers, per-special warning telegraphs, and multi-stage defeat burst.
 - Core pulse and damage flash.
 
 Future production work:
 - Authored enemy and boss silhouettes, rigged/sprite-sheet movement sets.
-- Dedicated boss entrance, attack, stagger, phase-change, and defeat animations.
+- Dedicated attack, stagger, and death clips; authored boss cinematic sequences and actual mesh/sprite deformation between phases.
 - Per-tower recoil, charge-up, reload, projectile trails, impact decals and audio.
 - Dynamic lighting, weather, layered parallax city art, environmental destruction.
 - Audio/music mix and accessibility options.
