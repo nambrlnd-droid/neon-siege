@@ -49,6 +49,7 @@ var banner := "DEFEND THE LAST LIGHT"
 var banner_time := 3.0
 var boss_intro := 0.0
 var boss_name := ""
+var boss_defeat_flash := 0.0
 var speed_scale := 1.0
 var core_flash := 0.0
 var selected_slot := -1
@@ -67,6 +68,7 @@ func _process(delta: float) -> void:
 	clock += delta
 	banner_time = maxf(0.0, banner_time - delta)
 	boss_intro = maxf(0.0, boss_intro - delta)
+	boss_defeat_flash = maxf(0.0, boss_defeat_flash - delta)
 	core_flash = maxf(0.0, core_flash - delta)
 	if state == "battle" and not paused:
 		_tick(delta * speed_scale)
@@ -87,15 +89,22 @@ func _tick(delta: float) -> void:
 		enemy.anim += delta
 		enemy.hit_flash = maxf(0.0, float(enemy.hit_flash) - delta)
 		enemy.phase_flash = maxf(0.0, float(enemy.phase_flash) - delta)
+		enemy.enter_time = maxf(0.0, float(enemy.get("enter_time", 0.0)) - delta)
+		enemy.attack_flash = maxf(0.0, float(enemy.get("attack_flash", 0.0)) - delta)
 		enemy.slow = maxf(0.0, enemy.slow - delta)
 		enemy.stun = maxf(0.0, enemy.stun - delta)
 		var move_factor := 0.0 if enemy.stun > 0.0 else (0.55 if enemy.slow > 0.0 else 1.0)
 		if enemy.boss:
 			_update_boss_phase(enemy)
 			enemy.special -= delta
-			if enemy.special <= 0.0:
-				_boss_special(enemy)
-				enemy.special = maxf(3.2, 7.0 - float(enemy.phase) * 0.8)
+			if enemy.special <= 1.15 and enemy.telegraph <= 0.0:
+				enemy.telegraph = 1.15
+				_boss_telegraph(enemy)
+			if enemy.telegraph > 0.0:
+				enemy.telegraph = maxf(0.0, enemy.telegraph - delta)
+				if enemy.telegraph <= 0.0:
+					_boss_special(enemy)
+					enemy.special = maxf(3.2, 7.0 - float(enemy.phase) * 0.8)
 		enemy.progress += enemy.speed * move_factor * delta
 		if enemy.progress >= _path_length():
 			_damage_core(enemy.damage)
@@ -191,8 +200,8 @@ func _spawn_enemy(kind: String) -> void:
 		"reward": int(data.reward), "damage": float(data.damage),
 		"radius": float(data.radius), "color": Color(data.color),
 		"armor": float(data.get("armor", 0.0)), "slow": 0.0, "stun": 0.0,
-		"boss": boss, "phase": 1, "phase_flash": 0.0, "special": 5.0, "anim": randf() * 5.0,
-		"hit_flash": 0.0,
+		"boss": boss, "phase": 1, "phase_flash": 0.0, "special": 5.0, "telegraph": 0.0, "anim": randf() * 5.0,
+		"enter_time": 1.35 if boss else 0.0, "attack_flash": 0.0, "hit_flash": 0.0,
 		"dead": false, "stealth": bool(data.get("stealth", false)),
 		"flying": bool(data.get("flying", false)), "split": bool(data.get("split", false)),
 		"shield": bool(data.get("shield", false)), "split_done": false
@@ -200,6 +209,8 @@ func _spawn_enemy(kind: String) -> void:
 	if boss:
 		boss_name = kind
 		boss_intro = 2.8
+		_add_ring(_path_pos(0.0), _boss_accent(kind), 14.0, 112.0, 1.25)
+		_add_effect(_path_pos(0.0), _boss_accent(kind), 34, 0.9)
 		banner = "BOSS DETECTED  //  " + kind.replace("_", " ")
 		banner_time = 3.0
 
@@ -294,6 +305,16 @@ func _kill_enemy(enemy: Dictionary) -> void:
 	kills += 1
 	_add_effect(_path_pos(enemy.progress), enemy.color, 30 if enemy.boss else 16, 0.72)
 	_add_ring(_path_pos(enemy.progress), enemy.color, 18.0 if enemy.boss else 10.0, 92.0 if enemy.boss else 48.0, 0.48)
+	if enemy.boss:
+		var defeat_pos := _path_pos(enemy.progress)
+		var boss_color := _boss_accent(enemy.kind)
+		_add_ring(defeat_pos, boss_color, 26.0, 188.0, 0.92)
+		_add_ring(defeat_pos, Color("#ffffff"), 8.0, 112.0, 0.62)
+		_add_effect(defeat_pos, boss_color, 72, 1.15)
+		boss_defeat_flash = 0.42
+		boss_intro = 0.0
+		banner = enemy.kind.replace("_", " ") + " // THREAT NEUTRALIZED"
+		banner_time = 2.4
 	if enemy.split and not enemy.split_done:
 		enemy.split_done = true
 		for i in range(2):
@@ -317,10 +338,34 @@ func _update_boss_phase(enemy: Dictionary) -> void:
 		enemy.phase = phase
 		enemy.speed *= 1.18
 		enemy.phase_flash = 1.0
-		_add_ring(_path_pos(enemy.progress), Color("#ff496f"), 28.0, 118.0, 0.72)
-		_add_effect(_path_pos(enemy.progress), Color("#ff496f"), 48, 1.0)
+		var phase_color := _boss_accent(enemy.kind)
+		_add_ring(_path_pos(enemy.progress), phase_color, 28.0, 152.0, 0.82)
+		_add_ring(_path_pos(enemy.progress), Color("#ffffff"), 10.0, 88.0, 0.52)
+		_add_effect(_path_pos(enemy.progress), phase_color, 58, 1.0)
 		banner = "BOSS PHASE %d  //  %s" % [phase, enemy.kind.replace("_", " ")]
 		banner_time = 2.5
+
+func _boss_accent(kind: String) -> Color:
+	match kind:
+		"HARVESTER": return Color("#ff5c83")
+		"IRON_DEVOURER": return Color("#ff9b55")
+		"NULL_EMPRESS": return Color("#c18aff")
+		"FROST_COLOSSUS": return Color("#7be8ff")
+		_: return Color("#ff496f")
+
+func _boss_telegraph(enemy: Dictionary) -> void:
+	var pos := _path_pos(enemy.progress)
+	var accent := _boss_accent(enemy.kind)
+	enemy.attack_flash = 1.15
+	_add_ring(pos, accent, 24.0, 76.0 if enemy.kind != "VOID_TITAN" else 220.0, 1.15)
+	_add_effect(pos, accent, 18, 0.55)
+	match enemy.kind:
+		"HARVESTER": banner = "HARVESTER // MATRIX CHARGE"
+		"IRON_DEVOURER": banner = "IRON DEVOURER // IMPACT WARNING"
+		"NULL_EMPRESS": banner = "NULL EMPRESS // JAM FIELD CHARGING"
+		"FROST_COLOSSUS": banner = "FROST COLOSSUS // FREEZE WARNING"
+		_: banner = "VOID TITAN // REALITY BREACH IMMINENT"
+	banner_time = 1.15
 
 func _boss_special(enemy: Dictionary) -> void:
 	var pos := _path_pos(enemy.progress)
@@ -527,9 +572,14 @@ func _draw() -> void:
 	elif state == "victory" or state == "game_over":
 		_draw_result()
 	if boss_intro > 0.0:
-		var alpha := minf(1.0, boss_intro)
+		var alpha := minf(1.0, boss_intro / 1.4)
 		draw_rect(Rect2(0, 320, 540, 180), Color(0.025, 0.015, 0.06, 0.72 * alpha))
-		_text("THREAT CLASS // " + boss_name.replace("_", " "), 395, 23, Color("#ff6a8e"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+		draw_line(Vector2(40, 342), Vector2(500, 342), Color("#ff6a8e", alpha), 2.0)
+		_text("WARNING // ELITE HOSTILE", 378, 12, Color("#ff9cb4", alpha), HORIZONTAL_ALIGNMENT_CENTER, 540)
+		_text("THREAT CLASS // " + boss_name.replace("_", " "), 420, 23, Color("#ff6a8e", alpha), HORIZONTAL_ALIGNMENT_CENTER, 540)
+		draw_line(Vector2(40, 438), Vector2(500, 438), Color("#ff6a8e", alpha), 2.0)
+	if boss_defeat_flash > 0.0:
+		draw_rect(Rect2(0, 0, 540, 790), Color(0.72, 0.9, 1.0, boss_defeat_flash * 0.16))
 
 func _draw_background() -> void:
 	var accent: Color = MAP_ACCENTS[_map_index()]
@@ -693,6 +743,19 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if enemy.boss:
 		var boss_row: int = BOSS_ROWS.get(enemy.kind, 0)
 		var boss_size: float = radius * 3.25
+		var entrance := float(enemy.get("enter_time", 0.0))
+		var entrance_t := 1.0 - clampf(entrance / 1.35, 0.0, 1.0)
+		var entrance_scale := lerpf(0.58, 1.0, ease(entrance_t, -1.6))
+		boss_size *= entrance_scale
+		var boss_accent := _boss_accent(enemy.kind)
+		var phase_ratio := float(enemy.phase) / 3.0
+		draw_arc(p, radius * (1.55 + phase_ratio * 0.18), clock * 0.35, clock * 0.35 + 5.4, 56, Color(boss_accent, 0.28 + phase_ratio * 0.18), 2.0 + float(enemy.phase) * 0.45)
+		if enemy.phase >= 2:
+			draw_arc(p, radius * 1.28, -clock * 0.8, -clock * 0.8 + 4.6, 48, Color(boss_accent, 0.58), 2.0)
+		if enemy.phase >= 3:
+			draw_circle(p, radius * 0.38, Color(boss_accent, 0.12 + absf(sin(clock * 5.0)) * 0.12))
+		if entrance > 0.0:
+			draw_arc(p, radius * (2.0 + entrance_t), 0.0, TAU, 56, Color(boss_accent, entrance / 1.35), 3.0)
 		draw_texture_rect_region(BOSS_ATLAS, Rect2(p - Vector2(boss_size, boss_size) * 0.5, Vector2(boss_size, boss_size)), Rect2(sprite_frame * 128, boss_row * 128, 128, 128), color)
 	else:
 		var enemy_row: int = ENEMY_ROWS.get(enemy.kind, 8)
@@ -709,8 +772,14 @@ func _draw_enemy(enemy: Dictionary) -> void:
 	if enemy.boss:
 		if enemy.phase_flash > 0.0:
 			var phase_alpha: float = clampf(enemy.phase_flash, 0.0, 1.0)
-			draw_arc(p, radius * (2.0 + (1.0 - phase_alpha) * 1.1), 0.0, TAU, 56, Color("#ff496f", phase_alpha), 4.0)
-			_text("PHASE %d" % enemy.phase, int(p.y + radius + 24), 12, Color("#ff9cb4", phase_alpha), HORIZONTAL_ALIGNMENT_CENTER, p.x + 70)
+			draw_arc(p, radius * (2.0 + (1.0 - phase_alpha) * 1.1), 0.0, TAU, 56, Color(_boss_accent(enemy.kind), phase_alpha), 4.0)
+			_text("PHASE %d // ASCENDED" % enemy.phase, int(p.y + radius + 24), 12, Color(_boss_accent(enemy.kind), phase_alpha), HORIZONTAL_ALIGNMENT_CENTER, p.x + 70)
+		if float(enemy.get("telegraph", 0.0)) > 0.0:
+			var charge := clampf(float(enemy.telegraph) / 1.15, 0.0, 1.0)
+			var telegraph_color := _boss_accent(enemy.kind)
+			var pulse_radius := radius * (2.0 + (1.0 - charge) * 0.9)
+			draw_arc(p, pulse_radius, clock * 2.2, clock * 2.2 + TAU * (1.0 - charge * 0.18), 64, Color(telegraph_color, 0.35 + (1.0 - charge) * 0.6), 2.0 + (1.0 - charge) * 3.0)
+			_text("WARNING // CHARGING", int(bar_y - 22), 10, Color(telegraph_color, 0.65 + (1.0 - charge) * 0.35), HORIZONTAL_ALIGNMENT_CENTER, p.x + 90)
 		_text(enemy.kind.replace("_", " "), int(bar_y - 8), 11, Color("#ff9cb4"), HORIZONTAL_ALIGNMENT_CENTER, p.x + 80)
 
 func _draw_shape(center: Vector2, points: PackedVector2Array, color: Color, rotation: float = 0.0) -> void:
