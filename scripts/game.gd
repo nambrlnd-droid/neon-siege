@@ -39,7 +39,9 @@ var selected_unit: Dictionary = {}
 var towers: Array[Dictionary] = []
 var enemies: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
+var projectile_pool: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
+var effect_pool: Array[Dictionary] = []
 var spawn_queue: Array[String] = []
 var spawn_timer := 0.0
 var clock := 0.0
@@ -82,9 +84,12 @@ func _process(delta: float) -> void:
 	core_flash = maxf(0.0, core_flash - delta)
 	if state == "battle" and not paused:
 		_tick(delta * speed_scale)
-	for effect in effects:
+	for i in range(effects.size() - 1, -1, -1):
+		var effect: Dictionary = effects[i]
 		effect.time -= delta
-	effects = effects.filter(func(e): return e.time > 0.0)
+		if effect.time <= 0.0:
+			effects.remove_at(i)
+			_recycle_effect(effect)
 	queue_redraw()
 
 func _tick(delta: float) -> void:
@@ -156,7 +161,11 @@ func _tick(delta: float) -> void:
 		if shot.pos.distance_to(target_pos) <= maxf(12.0, shot.speed * delta):
 			_hit_target(shot)
 			shot.time = 0.0
-	projectiles = projectiles.filter(func(s): return s.time > 0.0)
+	for i in range(projectiles.size() - 1, -1, -1):
+		var expired: Dictionary = projectiles[i]
+		if expired.time <= 0.0:
+			projectiles.remove_at(i)
+			_recycle_projectile(expired)
 	enemies = enemies.filter(func(e): return not e.dead or float(e.get("death_time", 0.0)) > 0.0)
 	if core_hp <= 0.0:
 		state = "game_over"
@@ -264,13 +273,15 @@ func _fire(tower: Dictionary, target: Dictionary) -> void:
 	_add_effect(tower.pos + Vector2.RIGHT.rotated(tower.angle) * 16.0, color, 9, 0.22)
 	var speed: float = tower.projectile_speed
 	var travel := maxf(0.08, tower.pos.distance_to(target_pos) / speed)
-	projectiles.append({
+	var projectile := _take_projectile()
+	projectile.assign({
 		"pos": tower.pos + Vector2.RIGHT.rotated(tower.angle) * 16.0,
 		"target": target, "damage": tower.damage * (1.0 + float(tower.level - 1) * 0.35),
 		"color": color, "speed": speed, "time": travel + 0.4,
 		"splash": tower.splash, "slow": tower.slow, "chain": tower.chain,
 		"pierce": tower.pierce, "kind": tower.kind
 	})
+	projectiles.append(projectile)
 	tower.muzzle = 0.12
 	tower.recoil = 0.14
 	_sfx("fire")
@@ -446,16 +457,44 @@ func _boss_special(enemy: Dictionary) -> void:
 
 func _add_ring(pos: Vector2, color: Color, start_radius: float, end_radius: float, duration: float) -> void:
 	if effects.size() >= MAX_EFFECTS:
-		effects.pop_front()
-	effects.append({"pos": pos, "color": color, "time": duration, "max_time": duration, "ring": true, "start_radius": start_radius, "end_radius": end_radius})
+		_recycle_effect(effects.pop_front())
+	var ring := _take_effect()
+	ring.assign({"pos": pos, "color": color, "time": duration, "max_time": duration, "ring": true, "start_radius": start_radius, "end_radius": end_radius})
+	effects.append(ring)
 
 func _add_effect(pos: Vector2, color: Color, amount: int, duration: float) -> void:
 	for i in range(amount):
 		if effects.size() >= MAX_EFFECTS:
-			effects.pop_front()
+			_recycle_effect(effects.pop_front())
 		var angle := randf() * TAU
 		var speed := randf_range(28.0, 145.0)
-		effects.append({"pos": pos, "velocity": Vector2.RIGHT.rotated(angle) * speed, "color": color, "time": duration * randf_range(0.55, 1.0), "max_time": duration, "size": randf_range(1.5, 4.0)})
+		var particle := _take_effect()
+		particle.assign({"pos": pos, "velocity": Vector2.RIGHT.rotated(angle) * speed, "color": color, "time": duration * randf_range(0.55, 1.0), "max_time": duration, "size": randf_range(1.5, 4.0)})
+		effects.append(particle)
+
+func _take_effect() -> Dictionary:
+	if effect_pool.is_empty():
+		return {}
+	var item: Dictionary = effect_pool.pop_back()
+	item.clear()
+	return item
+
+func _recycle_effect(item: Dictionary) -> void:
+	item.clear()
+	if effect_pool.size() < MAX_EFFECTS:
+		effect_pool.append(item)
+
+func _take_projectile() -> Dictionary:
+	if projectile_pool.is_empty():
+		return {}
+	var item: Dictionary = projectile_pool.pop_back()
+	item.clear()
+	return item
+
+func _recycle_projectile(item: Dictionary) -> void:
+	item.clear()
+	if projectile_pool.size() < 180:
+		projectile_pool.append(item)
 
 func _start_game(selected_mode: String) -> void:
 	mode = selected_mode
