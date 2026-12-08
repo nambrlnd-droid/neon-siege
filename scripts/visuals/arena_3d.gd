@@ -102,8 +102,8 @@ func _build_world() -> void:
 	add_child(key_light)
 
 	camera = Camera3D.new()
-	camera.position = Vector3(0.0, 27.0, 14.0)
-	camera.fov = 44.0
+	camera.position = Vector3(0.0, 30.0, 7.0)
+	camera.fov = 52.0
 	camera.near = 0.1
 	camera.far = 120.0
 	camera.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
