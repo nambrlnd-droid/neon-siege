@@ -50,6 +50,7 @@ var bosses_defeated := 0
 var audio_director: Node
 var hazard_timer := 8.0
 var active_hazard: Dictionary = {}
+var wave_core_hp_start := 100.0
 var banner := "DEFEND THE LAST LIGHT"
 var banner_time := 3.0
 var boss_intro := 0.0
@@ -164,7 +165,11 @@ func _tick(delta: float) -> void:
 	elif wave_running and spawn_queue.is_empty() and enemies.is_empty():
 		wave_running = false
 		credits += 70 + wave * 12
-		banner = "SECTOR CLEARED  +%d CREDITS" % (70 + wave * 12)
+		if mode == "CAMPAIGN" and core_hp >= wave_core_hp_start:
+			credits += 55
+			banner = "PERFECT DEFENSE  //  +55 BONUS CREDITS"
+		else:
+			banner = "SECTOR CLEARED  +%d CREDITS" % (70 + wave * 12)
 		banner_time = 2.5
 		if mode == "CAMPAIGN" and wave >= 30:
 			state = "victory"
@@ -451,6 +456,9 @@ func _start_game(selected_mode: String) -> void:
 	mode = selected_mode
 	state = "battle"
 	paused = false
+	speed_scale = 1.0
+	hazard_timer = 8.0
+	active_hazard.clear()
 	credits = 300 if selected_mode == "CHALLENGE" else 420
 	core_hp = 75.0 if selected_mode == "CHALLENGE" else 100.0
 	wave = 0
@@ -498,6 +506,7 @@ func _start_wave() -> void:
 	if mode == "CHALLENGE" and wave >= 15:
 		return
 	wave += 1
+	wave_core_hp_start = core_hp
 	wave_running = true
 	spawn_queue = _make_wave(wave)
 	spawn_timer = 0.15
@@ -570,6 +579,14 @@ func _tap(raw: Vector2) -> void:
 		return
 	if state == "victory" or state == "game_over":
 		if Rect2(80, 690, 380, 86).has_point(p): state = "menu"
+		return
+	if Rect2(310, 20, 65, 65).has_point(p):
+		if speed_scale < 1.2:
+			speed_scale = 1.5
+		elif speed_scale < 1.8:
+			speed_scale = 2.0
+		else:
+			speed_scale = 1.0
 		return
 	if Rect2(380, 20, 65, 65).has_point(p):
 		audio_director.set_muted(not audio_director.is_muted())
@@ -681,10 +698,14 @@ func _draw_menu() -> void:
 
 func _draw_battle() -> void:
 	draw_rect(Rect2(0, 0, 540, 112), Color("#081629"))
-	_text("%s  //  %s" % [MAP_NAMES[_map_index()], mode.replace("_", " ")], 30, 13, MAP_ACCENTS[_map_index()], HORIZONTAL_ALIGNMENT_LEFT, 360)
+	_text("%s  //  %s" % [MAP_NAMES[_map_index()], mode.replace("_", " ")], 30, 13, MAP_ACCENTS[_map_index()], HORIZONTAL_ALIGNMENT_LEFT, 300)
 	_text("WAVE %02d" % wave, 66, 24, CYAN, HORIZONTAL_ALIGNMENT_LEFT, 190)
 	_text("%d CREDITS" % credits, 42, 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 540)
 	_text("CORE %d%%" % int(core_hp), 83, 15, Color("#8bffbf"), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	if mode == "CAMPAIGN":
+		_text("OBJECTIVE // PERFECT DEFENSE: NO CORE DAMAGE", 106, 9, Color("#8bffbf", 0.72), HORIZONTAL_ALIGNMENT_CENTER, 540)
+	draw_rect(Rect2(310, 20, 65, 65), Color("#102a40"), true)
+	_text("%.1fx" % speed_scale, 59, 16, GOLD, HORIZONTAL_ALIGNMENT_CENTER, 375)
 	draw_rect(Rect2(380, 20, 65, 65), Color("#102a40"), true)
 	_text("♪", 48, 22, Color("#ffcf70") if audio_director.is_muted() else CYAN, HORIZONTAL_ALIGNMENT_CENTER, 445)
 	_text("OFF" if audio_director.is_muted() else "ON", 70, 9, WHITE, HORIZONTAL_ALIGNMENT_CENTER, 445)
