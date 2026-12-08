@@ -526,20 +526,49 @@ func _draw() -> void:
 		_text("THREAT CLASS // " + boss_name.replace("_", " "), 395, 23, Color("#ff6a8e"), HORIZONTAL_ALIGNMENT_CENTER, 540)
 
 func _draw_background() -> void:
+	var accent: Color = MAP_ACCENTS[_map_index()]
+	var base := Color("#050a16")
+	match _map_index():
+		1: base = Color("#100d12")
+		2: base = Color("#0c081b")
+		3: base = Color("#071521")
+		4: base = Color("#061711")
+	draw_rect(Rect2(0, 0, 540, 960), base)
 	for y in range(0, 960, 48):
-		draw_line(Vector2(0, y), Vector2(540, y), Color(0.10, 0.35, 0.52, 0.11), 1.0)
+		draw_line(Vector2(0, y), Vector2(540, y), Color(accent, 0.045), 1.0)
 	for x in range(0, 540, 48):
-		draw_line(Vector2(x, 0), Vector2(x, 960), Color(0.10, 0.35, 0.52, 0.11), 1.0)
-	for i in range(24):
+		draw_line(Vector2(x, 0), Vector2(x, 960), Color(accent, 0.045), 1.0)
+	for i in range(28):
 		var px := fposmod(float(i * 97) + clock * (5.0 + float(i % 3)), 540.0)
 		var py := fposmod(float(i * 151) + clock * (7.0 + float(i % 4)), 960.0)
-		draw_circle(Vector2(px, py), 1.2 + float(i % 2), Color(0.12, 0.8, 1.0, 0.24))
-	for i in range(6):
-		var x := float(i) * 108.0 + 12.0
-		var h := 70.0 + float((i * 43) % 95)
-		draw_rect(Rect2(x, 105.0 - h, 68.0, h), Color("#0a1a2c"))
+		draw_circle(Vector2(px, py), 1.2 + float(i % 2), Color(accent, 0.24))
+	for i in range(8):
+		var x := float(i) * 72.0 - 8.0
+		var h := 48.0 + float((i * 43 + _map_index() * 17) % 105)
+		var building := Color("#0a1a2c")
+		match _map_index():
+			1: building = Color("#21171b")
+			2: building = Color("#17122b")
+			3: building = Color("#102536")
+			4: building = Color("#10251f")
+		draw_rect(Rect2(x, 112.0 - h, 58.0, h), building)
+		draw_rect(Rect2(x, 112.0 - h, 58.0, 3.0), Color(accent, 0.5))
 		for wy in range(0, int(h) - 10, 18):
-			draw_rect(Rect2(x + 9.0, 105.0 - h + float(wy), 4, 4), Color(0.1, 0.75, 0.9, 0.28))
+			draw_rect(Rect2(x + 8.0, 112.0 - h + float(wy), 4, 5), Color(accent, 0.28))
+		draw_rect(Rect2(x + 19.0, 112.0 - h + 8.0, 3, maxf(8.0, h - 18.0)), Color(accent, 0.08))
+	match _map_index():
+		2:
+			for i in range(5):
+				var r := 24.0 + float(i) * 14.0
+				draw_arc(Vector2(270, 355), r, clock * 0.12, clock * 0.12 + 4.8, 48, Color(accent, 0.10), 2.0)
+		3:
+			for i in range(9):
+				var sx := fposmod(float(i * 83) + clock * 11.0, 560.0) - 10.0
+				draw_line(Vector2(sx, 120), Vector2(sx - 18.0, 760), Color("#b8f5ff", 0.10), 1.0)
+		4:
+			for i in range(4):
+				var orbit := clock * 0.18 + float(i) * PI / 2.0
+				draw_arc(Vector2(270, 390), 110.0 + float(i) * 34.0, orbit, orbit + 1.8, 48, Color(accent, 0.10), 1.5)
 
 func _draw_menu() -> void:
 	_text("NEXUS DEFENSE NETWORK", 48, 15, Color("#819bb5"), HORIZONTAL_ALIGNMENT_CENTER, 540)
