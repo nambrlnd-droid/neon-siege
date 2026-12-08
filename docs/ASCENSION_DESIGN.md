@@ -4,7 +4,7 @@
 
 NEON SIEGE is a portrait-first, premium-styled sci-fi tower defense game for mobile browsers. The player protects the NEXUS energy core from the VOIDBORN invasion. The visual target is a readable 2.5D cyberpunk battlefield: deep navy architecture, cyan/purple energy systems, warm hostile silhouettes, layered lighting, particles, and responsive combat feedback.
 
-The current ASCENSION branch is a playable-mechanics vertical slice, not the finished premium-art release. Its procedural drawings are placeholders for a later authored asset pipeline.
+The current ASCENSION branch is a playable-mechanics vertical slice, not the finished premium-art release. It now includes thirteen original four-frame SVG sprite sheets (eight enemy archetypes and five bosses), animated at runtime, alongside procedural VFX and sector-specific map treatments. Tower art and extended combat animation states remain in production.
 
 ## Game modes
 
@@ -80,7 +80,7 @@ Planned region set:
 4. FROST SECTOR — frozen research installations.
 5. ORBITAL CORE — orbital structures and space-facing platforms.
 
-Five route layouts and sector treatments are selected by campaign chapter (six-wave chapters), by Endless rotation, and by Boss Rush encounter. Full authored map scenes, terrain hazards, air lanes, destructible cover and interactive map events remain planned.
+Five route layouts and sector treatments are selected by campaign chapter (six-wave chapters), by Endless rotation, and by Boss Rush encounter. Sector-specific skyline, atmospheric geometry, and route lighting are active. Full authored map scenes, terrain hazards, air lanes, destructible cover and interactive map events remain planned.
 
 ## Technical architecture
 
