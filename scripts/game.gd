@@ -649,8 +649,11 @@ func _draw_enemy(enemy: Dictionary) -> void:
 			draw_circle(p, radius * 0.8, color)
 			_draw_shape(p + Vector2(radius * 0.72, 0), PackedVector2Array([Vector2(0, -radius), Vector2(radius * 0.55, -radius * 0.6), Vector2(radius * 0.48, radius * 0.6), Vector2(0, radius), Vector2(-radius * 0.25, 0)]), Color("#83caff"))
 			draw_circle(p + Vector2(-radius * 0.2, -radius * 0.2), 3.0, WHITE)
+		"FRAGMENT":
+			draw_circle(p, radius * 0.72, color)
+			draw_arc(p, radius, enemy.anim, enemy.anim + 4.5, 24, Color("#ffe0a5"), 2.0)
 		_:
-			_draw_boss_silhouette(enemy, p, radius, color)
+			_draw_shape(p, PackedVector2Array([Vector2(0, -radius), Vector2(radius, 0), Vector2(0, radius), Vector2(-radius, 0)]), color, enemy.anim * 0.2)
 	if enemy.boss:
 		_draw_boss_silhouette(enemy, p, radius, color)
 	if enemy.shield:
